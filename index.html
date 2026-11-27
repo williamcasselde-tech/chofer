@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chauffeurs disponibles</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: dispatch-office tool, exact and calm, read at a glance between phone calls
+   IDEA: the planning board on the wall of the transport office, with a live clock and the tachograph rules beside it
+   PICTURE: the board itself: live counters + driver rows with countdowns and rest/pause gauges
+   COLOUR and TYPE: cobalt title strip, white, black, pale cobalt zones; green libre, amber bientôt, red alerte. Space Grotesk + Inter
+   LAYOUT: strip, counters that filter, alerts, list left, "prochaines heures" right; stacks on phone */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0d14,#e9ecf7);--mute:light-dark(#5a6072,#9aa1b8);--zone:light-dark(#eef2ff,#131a33);--line:light-dark(#d9def0,#232b4a);--cob:#1240e0;--ok:light-dark(#0f8a43,#3bd17c);--soon:light-dark(#b26a00,#ffb547);--later:light-dark(#4a5470,#a9b2cc);--conf:light-dark(#8a3ab9,#d29bff);--trip:light-dark(#1240e0,#7d9bff);--drive:light-dark(#00838f,#4dd0e1);--bad:light-dark(#c62828,#ff6b6b);--reb:light-dark(#e65100,#ff9e57);--card:light-dark(#fff,#0f1427)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num,.clock{font-family:"Space Grotesk",Inter,sans-serif}
+.strip{background:var(--cob);color:#fff;padding:18px max(4vw,16px);display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}
+.strip h1{margin:0;font-size:clamp(24px,3.4vw,36px);line-height:1.05;font-weight:700}
+.strip .sub{font-size:14px;opacity:.85;margin-top:4px}
+.clock{font-size:clamp(28px,4vw,44px);font-weight:600;font-variant-numeric:tabular-nums;line-height:1}
+.clockwrap{text-align:right}.clockwrap div:last-child{font-size:14px;opacity:.85}
+.wrap{max-width:1240px;margin:0 auto;padding:18px max(4vw,16px) 48px}
+.kpis{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.kpi{all:unset;cursor:pointer;background:var(--zone);border:2px solid transparent;border-radius:10px;padding:12px 14px;min-height:44px}
+.kpi:focus-visible{outline:3px solid var(--cob);outline-offset:2px}
+.kpi[aria-pressed=true]{border-color:var(--ink)}
+.kpi .num{font-size:clamp(28px,3.4vw,40px);font-weight:700;line-height:1;display:block}
+.kpi .lab{font-size:13px;color:var(--mute);display:flex;align-items:center;gap:6px;margin-top:6px}
+.kpi.big{grid-column:span 2;background:var(--ok);color:#fff}.kpi.big .lab{color:#fff;opacity:.9}.kpi.big .num{font-size:clamp(40px,6vw,64px)}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
+.alerts{margin-top:12px;border:2px solid var(--bad);border-radius:10px;padding:10px 14px}
+.alerts h2{font-size:16px;margin:0 0 6px;color:var(--bad)}
+.alerts ul{margin:0;padding-left:18px;font-size:14px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 12px;align-items:center}
+input,select,button,textarea{font:inherit;font-size:16px;color:var(--ink)}
+.tools input,.tools select{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:0 12px}
+.tools input{flex:1 1 220px}
+.btn{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);padding:0 16px;cursor:pointer;font-weight:600}
+.btn.pri{background:var(--cob);border-color:var(--cob);color:#fff}
+.btn.light{background:#fff;color:var(--cob);border-color:#fff}
+.btn.warn{background:var(--bad);border-color:var(--bad);color:#fff}
+.btn:focus-visible{outline:3px solid var(--cob);outline-offset:2px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;align-items:start}
+.list{display:flex;flex-direction:column;gap:6px}
+.row{display:grid;grid-template-columns:6px minmax(0,1fr) auto;gap:0 14px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px 10px 0;cursor:pointer;text-align:left;width:100%;color:inherit;font:inherit}
+.row:hover{border-color:var(--mute)}.row:focus-visible{outline:3px solid var(--cob)}
+.row.alert{border-color:var(--bad);border-width:2px}
+.bar{border-radius:10px 0 0 10px;margin:-10px 0}
+.name{font-weight:600;font-size:16px}
+.meta{font-size:13px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:2px}
+.tag{font-size:12px;background:var(--zone);border-radius:4px;padding:1px 6px;color:var(--ink);white-space:nowrap}
+.tag.ov{background:var(--cob);color:#fff}.tag.rule{border:1px solid var(--line);background:transparent}
+.tag.wk{background:light-dark(#fff1d6,#3a2a05)}.tag.wk.must{background:light-dark(#fde2e2,#4a1414)}
+.warnline{font-size:13px;color:var(--bad);font-weight:600;margin-top:3px}
+.gauge{display:block;height:6px;background:var(--zone);border-radius:3px;margin-top:6px;overflow:hidden;max-width:360px}
+.gauge i{display:block;height:100%;border-radius:3px}
+.when{text-align:right;white-space:nowrap}.when b{display:block;font-family:"Space Grotesk",Inter,sans-serif;font-size:17px}.when span{font-size:13px;color:var(--mute)}
+.side{position:sticky;top:12px;background:var(--zone);border-radius:12px;padding:16px}
+.side h2{font-size:18px;margin:0 0 10px}
+.sched{list-style:none;margin:0;padding:0}
+.sched li{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;padding:7px 0;border-top:1px solid var(--line)}
+.sched .t{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;font-size:20px;font-variant-numeric:tabular-nums;line-height:1.2}
+.sched .t small{display:block;white-space:nowrap;font-size:12px;color:var(--mute);font-family:Inter;font-weight:500}
+.sched .n{font-size:14px}.sched .n span{display:block;color:var(--mute);font-size:13px}
+.day{font-size:13px;font-weight:600;color:var(--mute);padding:10px 0 2px}
+.empty{padding:28px;text-align:center;color:var(--mute);background:var(--zone);border-radius:10px}
+.note{font-size:13px;color:var(--mute);margin-top:14px}
+.banner{background:light-dark(#fff4d6,#3a2a05);color:var(--ink);border-radius:8px;padding:10px 14px;font-size:14px;margin-bottom:12px}
+.rules{margin-top:28px;border-top:1px solid var(--line);padding-top:12px}
+.rules summary{cursor:pointer;font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;font-size:18px;min-height:44px;display:flex;align-items:center}
+.rtab{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+.rtab th,.rtab td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.rtab th{background:var(--zone)}
+.ov-bg{position:fixed;inset:0;background:rgb(0 0 0/.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:9}
+.ov-bg[hidden]{display:none}
+.dlg{background:var(--card);border-radius:14px;max-width:520px;width:100%;padding:20px;max-height:92vh;overflow:auto}
+.dlg h2{margin:0 0 4px;font-size:22px}
+.dlg h3{font-size:16px;margin:18px 0 6px;padding-top:12px;border-top:1px solid var(--line)}
+.opt{display:flex;gap:10px;align-items:center;min-height:40px;border-bottom:1px solid var(--line)}
+.opt input[type=radio]{width:20px;height:20px}
+.dlg label.f{display:block;font-size:13px;color:var(--mute);margin-top:10px}
+.dlg input[type=datetime-local],.dlg input[type=date],.dlg textarea,.dlg select,.dlg input[type=number]{width:100%;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 10px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.preview{background:var(--zone);border-radius:8px;padding:10px 12px;margin-top:10px;font-size:14px}
+.preview b{font-family:"Space Grotesk",Inter,sans-serif;font-size:18px}
+.drivebox{background:var(--zone);border-radius:8px;padding:10px 12px;font-size:14px;margin-bottom:8px}
+.acts{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+.acts.l{justify-content:flex-start}
+.inp{width:100%;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 10px}
+.tag.reb{background:light-dark(#ffe9d6,#3d2410);color:light-dark(#8a3b00,#ffb37a)}
+.kpis{grid-template-columns:repeat(8,minmax(0,1fr))!important}
+.tabs{display:flex;gap:4px;padding:0 max(4vw,16px);background:var(--cob);overflow-x:auto}
+.tab{all:unset;cursor:pointer;color:#fff;opacity:.8;padding:10px 16px;min-height:24px;border-radius:10px 10px 0 0;font-weight:600;white-space:nowrap}
+.tab[aria-current=page]{background:var(--bg);color:var(--ink);opacity:1}
+.tab:focus-visible{outline:3px solid #fff}
+.tab .cnt{display:inline-block;min-width:22px;text-align:center;border-radius:11px;background:rgb(255 255 255/.25);font-size:12px;padding:1px 6px;margin-left:6px}
+.tab[aria-current=page] .cnt{background:var(--zone)}
+.sec{margin-top:28px}.sec>h2{font-size:22px;margin:0 0 4px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline}
+.sec>p.lead{color:var(--mute);margin:0 0 12px;font-size:15px;max-width:70ch}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:8px}
+.wcard{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.wcard.over{border:2px solid var(--bad)}
+.wcard .big{font-family:"Space Grotesk",Inter,sans-serif;font-size:22px;font-weight:700;line-height:1.1;margin-top:6px}
+.wcard .acts{margin-top:10px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:16px}
+.stat{background:var(--zone);border-radius:10px;padding:12px 14px}.stat .num{font-size:30px;font-weight:700;display:block;line-height:1}.stat span:last-child{font-size:13px;color:var(--mute)}
+.bars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:16px}
+.bars h3{font-size:15px;margin:0 0 8px}
+.brow{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) auto;gap:8px;align-items:center;font-size:13px;margin-bottom:5px}
+.brow .tr{background:var(--zone);height:12px;border-radius:3px;overflow:hidden}.brow .tr i{display:block;height:100%;background:var(--cob)}
+.brow b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.brow span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.htab{width:100%;border-collapse:collapse;font-size:14px}
+.htab th,.htab td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left}
+.htab th{position:sticky;top:0;background:var(--zone);font-weight:600}
+.htab td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.htab tr.live td{background:light-dark(#eaf8ef,#0f2a1a)}
+.tbox{max-height:520px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.pill{font-size:12px;border-radius:10px;padding:1px 8px;white-space:nowrap;border:1px solid var(--line)}
+@media(max-width:900px){.bars{grid-template-columns:minmax(0,1fr)}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1000px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important}.kpi.big{grid-column:span 3}}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}.side{position:static}}
+@media(max-width:600px){.clockwrap{text-align:left}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}.kpi.big{grid-column:span 2}.row{grid-template-columns:6px minmax(0,1fr)}.when{grid-column:2;text-align:left;margin-top:6px}.when b{display:inline;margin-right:8px}.two{grid-template-columns:minmax(0,1fr)}.rtab{font-size:13px}}
+@media(prefers-reduced-motion:no-preference){.pulse{animation:p 2s infinite}@keyframes p{50%{opacity:.35}}}
+</style>
+</head>
+<body>
+<header class="strip">
+  <div>
+    <h1>Chauffeurs disponibles</h1>
+    <div class="sub" id="src">Chargement des données…</div>
+  </div>
+  <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+    <div class="clockwrap"><div class="clock" id="clock">--:--</div><div id="date"></div></div>
+    <button class="btn light" id="addBtn" type="button">+ Chauffeur</button><button class="btn light" id="impBtn" type="button">Importer l'Excel</button><button class="btn light" id="expBtn" type="button">Exporter l'Excel</button>
+  </div>
+</header>
+<main class="wrap">
+  <div id="banner"></div>
+  <div class="kpis" id="kpis"></div>
+  <div id="alerts"></div>
+  <div id="rebPanel" hidden>
+  <section class="sec">
+    <h2>Rebotar · attentes en cours <button class="btn pri" type="button" id="wNew">Nouvelle attente</button></h2>
+    <p class="lead">Chauffeur arrivé en Espagne qui attend un chargement pour rebotar. Le chrono compte la pause (24 h ou 45 h) puis l'attente en plus, avec son motif.</p>
+    <div class="cards" id="waits"></div>
+  </section>
+  <details class="sec" id="histBox">
+    <summary class="rules" style="border:0;padding:0;margin:0"><h2 style="display:inline;font-size:20px">Historique des attentes en Espagne</h2></summary>
+    <p class="lead">Attente totale en Espagne, pause prise et attente en plus de la pause, d'après le fichier et les attentes terminées ici.</p>
+    <div class="stats" id="hstats"></div>
+    <div class="bars" id="hbars"></div>
+    <div class="tools"><input id="hq" type="search" placeholder="Filtrer : chauffeur, destination, motif…" aria-label="Filtrer l'historique"><select id="hm" aria-label="Mois"></select></div>
+    <div class="tbox"><table class="htab stack"><thead><tr><th>Date</th><th>Chauffeur</th><th>Tractora</th><th>Destination</th><th>Attente totale</th><th>Pause</th><th>En plus</th><th>Motif</th></tr></thead><tbody id="htb"></tbody></table></div>
+  </details>
+  </div>
+  <div class="tools">
+    <input id="q" type="search" placeholder="Chercher un chauffeur, une tractora, un lieu…" aria-label="Recherche">
+    <select id="pos" aria-label="Position"></select>
+    <select id="grp" aria-label="Tableau"><option value="">Tous les tableaux</option><option value="1">Tableau 1</option><option value="2">Tableau 2</option><option value="R">Liste rebotar</option><option value="A">Ajoutés dans l'appli</option></select>
+    <select id="rul" aria-label="Règle"><option value="">Toutes règles</option><option value="UE">UE / AETR</option><option value="MA">Maroc</option></select>
+  </div>
+  <div class="grid">
+    <section class="list" id="list" aria-live="polite"></section>
+    <aside class="side">
+      <h2>Prochaines 24 heures</h2>
+      <ul class="sched" id="sched"></ul>
+    </aside>
+  </div>
+  <p class="note">Les statuts se recalculent tout seuls avec l'heure actuelle. « HOY » dans le fichier = la date de référence choisie à l'import. Les chauffeurs à rebotar sont comptés uniquement dans « Rebotar », pas dans les disponibles. Touchez un chauffeur pour corriger son statut, lancer un repos réglementaire ou suivre sa conduite en direct.</p>
+
+  <details class="rules" id="rules">
+    <summary>Règles de conduite et de repos appliquées</summary>
+    <p class="note" style="margin-top:4px">La règle UE s'applique aux trajets en Espagne et dans l'UE (règlement CE 561/2006 modifié, repris par l'accord AETR pour les trajets internationaux). La règle Maroc s'applique aux trajets nationaux au Maroc (loi 52-05, décret 2-10-314). Par défaut, un chauffeur marqué « NACIONAL » dans le fichier suit la règle Maroc, les autres la règle UE ; on peut changer chauffeur par chauffeur.</p>
+    <div class="scroll"><table class="rtab">
+      <thead><tr><th>Point</th><th>UE / AETR (Espagne)</th><th>Maroc (national)</th></tr></thead>
+      <tbody>
+        <tr><td>Pause</td><td>45 min après 4 h 30 de conduite, ou 15 min puis 30 min</td><td>45 min après 4 h 30, ou pauses d'au moins 15 min</td></tr>
+        <tr><td>Conduite par jour</td><td>9 h, 10 h possible 2 fois par semaine</td><td>9 h</td></tr>
+        <tr><td>Conduite semaine</td><td>56 h, et 90 h sur 2 semaines</td><td>Non fixé dans le décret consulté</td></tr>
+        <tr><td>Repos journalier</td><td>11 h (ou 3 h + 9 h) ; réduit 9 h, 3 fois max entre deux repos hebdo ; à prendre dans les 24 h</td><td>12 h, dans chaque période de 24 h</td></tr>
+        <tr><td>Équipage (2 chauffeurs)</td><td>Repos journalier de 9 h dans les 30 h</td><td>Repos de 12 h dans les 30 h</td></tr>
+        <tr><td>Repos hebdomadaire</td><td>45 h ; réduit 24 h, au plus 1 semaine sur 2, compensé en bloc avant la fin de la 3e semaine ; au plus tard après 6 périodes de 24 h</td><td>Non fixé dans le décret consulté : l'appli propose les durées UE</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">Aide-mémoire pour la planification : la référence reste le chronotachygraphe et les textes officiels. Le suivi de conduite de l'appli se base sur ce que vous saisissez (début, pauses), pas sur le tachygraphe.</p>
+  </details>
+</main>
+
+
+<div class="ov-bg" id="wdlg" hidden>
+  <form class="dlg" id="wForm">
+    <h2>Nouvelle attente</h2>
+    <label class="f" for="wName">Chauffeur</label>
+    <input id="wName" list="wNames" required autocomplete="off" style="width:100%;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 10px">
+    <datalist id="wNames"></datalist>
+    <div class="two">
+      <div><label class="f" for="wPlate">Tractora</label><input id="wPlate" style="width:100%;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 10px"></div>
+      <div><label class="f" for="wDest">Destination / position</label><input id="wDest" list="wDests" style="width:100%;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 10px"><datalist id="wDests"></datalist></div>
+    </div>
+    <div class="two">
+      <div><label class="f" for="wStart">Début de l'attente</label><input type="datetime-local" id="wStart" required></div>
+      <div><label class="f" for="wPause">Pause prise pendant l'attente</label><select id="wPause"><option value="24">Repos hebdo réduit · 24 h</option><option value="45">Repos hebdo normal · 45 h</option><option value="11">Repos journalier · 11 h</option><option value="0">Aucune</option></select></div>
+    </div>
+    <label class="f" for="wMotif">Motif si l'attente dépasse la pause</label>
+    <input id="wMotif" list="wMotifs" style="width:100%;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 10px">
+    <datalist id="wMotifs"><option value="Falta salida"><option value="Falta de despacho"><option value="Festivo en España"><option value="Taller"></datalist>
+    <div class="preview" id="wPrev"></div>
+    <div class="acts"><button class="btn" type="button" id="wCancel">Annuler</button><button class="btn pri" type="submit">Démarrer le suivi</button></div>
+  </form>
+</div>
+
+<div class="ov-bg" id="edit" hidden>
+  <form class="dlg" id="editForm">
+    <h2 id="eName"></h2>
+    <div class="meta" id="eMeta"></div>
+    <label class="f" for="eRule">Règle applicable</label>
+    <select id="eRule"><option value="UE">UE 561/2006 · AETR (Espagne / international)</option><option value="MA">Maroc · décret 2-10-314 (national)</option></select>
+
+    <div class="acts l" style="margin-top:12px"><button class="btn" type="button" id="eWait">Démarrer une attente rebotar</button><button class="btn" type="button" id="eEditAdd" hidden>Modifier la fiche</button></div>
+    <h3>Conduite en direct</h3>
+    <div class="drivebox" id="eDrive"></div>
+    <div class="acts l" id="eDriveBtns"></div>
+
+    <h3>Repos réglementaire</h3>
+    <div class="two">
+      <div><label class="f" for="eRestType">Type de repos</label><select id="eRestType"></select></div>
+      <div><label class="f" for="eRestStart">Début du repos</label><input type="datetime-local" id="eRestStart"></div>
+    </div>
+    <div class="preview" id="eRestPrev"></div>
+    <div class="two">
+      <div><label class="f" for="eRed">Repos journaliers réduits depuis le dernier repos hebdo</label><input type="number" id="eRed" min="0" max="9"></div>
+      <div><label class="f" for="eTen">Journées de conduite à 10 h cette semaine</label><input type="number" id="eTen" min="0" max="9"></div>
+    </div>
+    <div class="acts l"><button class="btn pri" type="button" id="eRestApply">Appliquer ce repos</button></div>
+
+    <h3>Statut manuel</h3>
+    <label class="opt"><input type="radio" name="st" value="now"> Disponible maintenant</label>
+    <label class="opt"><input type="radio" name="st" value="at"> Disponible à une heure précise</label>
+    <label class="opt"><input type="radio" name="st" value="confirm"> À confirmer</label>
+    <label class="opt"><input type="radio" name="st" value="trip"> En voyage</label>
+    <label class="opt"><input type="radio" name="st" value="reset"> Revenir à la valeur du fichier</label>
+    <label class="f" for="eAt">Date et heure</label>
+    <input type="datetime-local" id="eAt">
+    <label class="f" for="eNote">Note (facultatif)</label>
+    <textarea id="eNote" rows="2"></textarea>
+    <div class="acts"><button class="btn" type="button" id="eCancel">Fermer</button><button class="btn pri" type="submit">Enregistrer le statut</button></div>
+  </form>
+</div>
+
+<div class="ov-bg" id="adlg" hidden>
+  <form class="dlg" id="aForm">
+    <h2 id="aTitle">Ajouter un chauffeur</h2>
+    <p class="meta" style="font-size:14px">Le chauffeur est ajouté à la liste et reste même après un nouvel import du fichier.</p>
+    <label class="f" for="aName">Nom du chauffeur</label>
+    <input id="aName" required maxlength="80" class="inp">
+    <div class="two">
+      <div><label class="f" for="aPos">Position</label><input id="aPos" list="aPosList" maxlength="40" class="inp"><datalist id="aPosList"></datalist></div>
+      <div><label class="f" for="aPlate">Tractora</label><input id="aPlate" maxlength="20" class="inp" placeholder="00000-B-40"></div>
+    </div>
+    <div class="two">
+      <div><label class="f" for="aTurno">Tour / destination</label><input id="aTurno" maxlength="30" class="inp" placeholder="ZGZ, BASE…"></div>
+      <div><label class="f" for="aRule">Règle</label><select id="aRule"><option value="UE">UE / AETR</option><option value="MA">Maroc</option></select></div>
+    </div>
+    <div class="two">
+      <div><label class="f" for="aSt">Disponibilité</label><select id="aSt"><option value="now">Disponible maintenant</option><option value="at">Disponible à…</option><option value="confirm">À confirmer</option><option value="trip">En voyage</option></select></div>
+      <div><label class="f" for="aAt">Date et heure</label><input type="datetime-local" id="aAt"></div>
+    </div>
+    <div class="two">
+      <div><label class="f" for="aWk">Repos hebdomadaire</label><select id="aWk"><option value="">Non précisé</option><option>45H > 24H</option><option>24H >> 45H</option><option>REBOTAR > 45H</option></select></div>
+      <div><label class="f" for="aSit">Situation tractora</label><input id="aSit" maxlength="40" class="inp" placeholder="PARKING, TALLER…"></div>
+    </div>
+    <label class="opt" style="margin-top:10px;border:0"><input type="checkbox" id="aReb" style="width:20px;height:20px"> Chauffeur à rebotar</label>
+    <label class="f" for="aNote">Note</label>
+    <input id="aNote" maxlength="120" class="inp">
+    <div class="acts"><button class="btn warn" type="button" id="aDel" hidden>Supprimer</button><button class="btn" type="button" id="aCancel">Annuler</button><button class="btn pri" type="submit">Enregistrer</button></div>
+  </form>
+</div>
+
+<div class="ov-bg" id="imp" hidden>
+  <form class="dlg" id="impForm">
+    <h2>Importer le fichier</h2>
+    <p class="meta" style="font-size:14px">Choisissez le classeur « Disponibilidad ». Les onglets DISPONIBLIDAD et CHOFERES PARA REBOTAR sont lus et remplacent les listes. Les règles, compteurs et suivis de conduite déjà saisis sont gardés.</p>
+    <label class="f" for="iFile">Fichier Excel (.xlsx)</label>
+    <input type="file" id="iFile" accept=".xlsx,.xls,.xlsm" style="min-height:44px">
+    <label class="f" for="iRef">Date du « HOY » dans le fichier</label>
+    <input type="date" id="iRef">
+    <div id="iMsg" class="meta" style="margin-top:10px"></div>
+    <div class="acts"><button class="btn" type="button" id="iCancel">Annuler</button><button class="btn pri" type="submit">Importer</button></div>
+  </form>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+{
+const INITIAL={"rowsJson": "[[\"TURNO\", \"CHOFER\", \"DISPONIBILIDAD\", \"POSICION\", \"SITUACION TRACTORA\", \"\", \"\", \"\", \"\"], [\"PAMPLONA\", \"ECHLAIHI\", \"DISPONIBLE\", \"TANGER\", \"PARKING\", \"\", \"\", \"\", \"\"], [\"ZGZ\", \"BEN MESSOUAD BRAHIM\", \"DISPONIBLE\", \"TANGER\", \"PARKING\", \"REBOTAR > 45H\", \"29951-D-40\", \"\", \"\"], [\"VALLS\", \"AGOUZOUL\", \"DISPONIBLE\", \"TANGER\", \"PARKING\", \"24H>> 45H\", \"29948-D-40\", \"\", \"\"], [\"ZGZ\", \"REDA ZARZOURI\", \"HOY A LAS 12:00 HRS\", \"TANGER\", \"PARKING\", \"45H > 24H\", \"\", \"HAJAJ ABDESSALAM\", \"84125-B-40\"], [\"BASE\", \"CHKERDAD\", \"HOY A LAS 12:00 HRS\", \"TANGER\", \"PARKING\", \"45H > 24H\", \"\", \"BILAL BARROUDI\", \"VISA\"], [\"\", \"ABDESSELAM GOUMI\", \"HOY A LAS 17:30 HRS\", \"TANGER\", \"PARKING\", \"45H > 24H\", \"\", \"BADREDINE SAIDI\", \"FALTA TRACTORA\"], [\"\", \"\", \"\", \"\", \"\", \"\", \"\", \"\", \"\"], [\"\", \"OUAZZANE\", \"HOY A LAS 20:30 HRS\", \"TANGER\", \"ITV\", \"45H > 24H\", \"\", \"\", \"24274-B-40 NO OPERATIVO\"], [\"\", \"HAJJAJ\", \"DISPO DE LA ENTRADA DE SU CAMION\", \"\", \"\", \"\", \"\", \"\", \"\"], [\"\", \"EL ASRI\", \"28/11 A LAS 09:00 HRS\", \"TANGER\", \"PARKING\", \"24H>> 45H\", \"\", \"BAITAR AHMED\", \"FALTA TRACTORA\"], [\"\", \"HALHOUL\", \"28/11 A LAS 10:00 HRS\", \"TANGER\", \"NACIONAL / OUSSAMA\", \"REBOTAR > 45H\", \"68759-B-40\", \"YASSINE KHARRAZ\", \"68759-B-40\"], [\"\", \"YASSINE FANJALI\", \"28/11 A LAS 11:30 HRS\", \"TANGER\", \"PARKING\", \"24H>> 45H\", \"\", \"MED BACHA\", \"VISA\"], [\"\", \"HANAFI\", \"28/11 A LAS 11:30 HRS\", \"TANGER\", \"PARKING\", \"24H>> 45H\", \"\", \"ACHIBANE HAMZA\", \"24273 B 40\"], [\"\", \"NOURDDIN EL HASSIOUTI\", \"28/11 A LAS 13:30 HRS\", \"TANGER\", \"PARKING\", \"REBOTAR > 45H\", \"\", \"bouaoud reda\", \"BAJA HASTA ??\"], [\"\", \"CHARAF EDDINE SOUBAAI\", \"28/11 A LAS 14:00 HRS\", \"TANGER\", \"NACIONAL / OUSSAMA\", \"24H>> 45H\", \"84125-B-40\", \"AZEDDIN RAFIK\", \"32329-D-40\"], [\"\", \"MEJDOUBI MOHAMED\", \"28/11 A LAS 15:30 HRS\", \"TANGER\", \"PARKING\", \"REBOTAR > 45H\", \"\", \"\", \"\"], [\"\", \"BILAL NOUALI\", \"28/11 A LAS 16:00 HRS\", \"TANGER\", \"PARKING\", \"REBOTAR > 45H\", \"\", \"BAHIA ABDELMOULA\", \"50435 B 40\"], [\"\", \"EL MAHI ABDELADIME\", \"A CONFIRMAR\", \"TANGER MED\", \"\", \"45H > 24H\", \"\", \"\", \"\"], [\"\", \"LAGRAICH YOUSSEF\", \"A CONFIRMAR\", \"TANGER MED\", \"\", \"REBOTAR > 45H\", \"\", \"\", \"\"], [\"\", \"EL MALMI YASSINE\", \"A CONFIRMAR\", \"TANGER MED\", \"\", \"REBOTAR > 45H\", \"\", \"\", \"\"], [\"\", \"GUERMAT KHALIL\", \"A CONFIRMAR\", \"TANGER MED\", \"\", \"45H > 24H\", \"\", \"\", \"\"], [\"\", \"ZOUKRI OMAR\", \"A CONFIRMAR\", \"TANGER MED\", \"\", \"45H > 24H\", \"\", \"\", \"\"], [\"\", \"SLIMANE EL MEJJATI\", \"A CONFIRMAR\", \"TANGER MED\", \"\", \"45H > 24H\", \"\", \"\", \"\"], [\"\", \"MAROUANE EN-NOUR\", \"A CONFIRMAR\", \"ALGECIRAS\", \"\", \"\", \"\", \"\", \"\"], [\"\", \"ZOUHAIR ER-ROUGUY\", \"A CONFIRMAR\", \"ALGECIRAS\", \"\", \"\", \"\", \"\", \"\"], [\"\", \"BILAL DIB\", \"A CONFIRMAR\", \"ALGECIRAS\", \"\", \"\", \"\", \"\", \"\"], [\"\", \"ZAKARIAE TALIBI\", \"A CONFIRMAR\", \"ALGECIRAS\", \"\", \"\", \"\", \"\", \"\"], [\"\", \"YAZGHI\", \"A CONFIRMAR\", \"ZAFRA\", \"\", \"\", \"\", \"\", \"\"], [\"TURNO\", \"CHOFER\", \"DISPONIBILIDAD\", \"POSICION\", \"SITUACION TRACTORA\", \"\", \"\", \"\", \"\"], [\"BASE\", \"SALMOUN MOUAD\", \"DISPONIBLE\", \"TANGER\", \"29948-D-40\", \"VCS\", \"\", \"\", \"\"], [\"\", \"BACHA MOHAMED\", \"DISPONIBLE\", \"TANGER\", \"DOBLE\", \"NACIONAL\", \"\", \"\", \"\"], [\"\", \"BOULAA TARIK\", \"DISPONIBLE\", \"TANGER\", \"DOBLE\", \"BAJA\", \"\", \"\", \"\"], [\"\", \"BILAL BAROUDI\", \"DISPONIBLE\", \"TANGER\", \"DOBLE\", \"NACIONAL\", \"\", \"\", \"\"], [\"PALENCIA\", \"OUCHBA MOHA\", \"DISPONIBLE\", \"TANGER\", \"32329-D-40\", \"REBOTAR > 45H\", \"NACIONAL OUSSAMA\", \"\", \"\"], [\"BASE\", \"IDHAMOU ABDELLATIF\", \"DISPONIBLE\", \"TANGER\", \"84128-B-40\", \"45H > 24H\", \"\", \"\", \"\"], [\"\", \"IMAD HASNAOUI\", \"HOY A LAS 11:00 HRS\", \"TANGER\", \"29953-D-40\", \"NACIONAL/24H\", \"\", \"\", \"\"], [\"PALENCIA\", \"ADNANE MEKAOUI\", \"HOY A LAS 20:30 HRS\", \"TANGER\", \"53743-D-40\", \"45H > 24H\", \"TALLER\", \"\", \"\"], [\"\", \"BOUALI MOHAMMED\", \"HOY A LAS 21:00 HRS\", \"TANGER\", \"DOBLE\", \"45H > 24H\", \"PARKING\", \"\", \"\"], [\"\", \"\", \"\", \"\", \"\", \"\", \"\", \"\", \"\"], [\"\", \"OUTAASSOUTE BRAHIM\", \"HOY A LAS 21:00 HRS\", \"TANGER\", \"50695-B-40\", \"VC >> 24 H\", \"PARKING\", \"\", \"\"], [\"\", \"JAROUJID KHALID\", \"28/11 A LAS 02:30 HRS\", \"TANGER\", \"50696-B-40\", \"NV >> 24 H\", \"PARKING\", \"\", \"\"], [\"\", \"ER-REYAHY ABDELHAKIME\", \"28/11 A LAS 09:00 HRS\", \"TANGER\", \"53752-D-40\", \"24H > 45H\", \"\", \"SALIR DEL PARKING A LAS 18H30\", \"\"], [\"\", \"AMGHAR ZOUBAIR\", \"28/11 A LAS 23:30 HRS\", \"TANGER\", \"53749-D-40\", \"REBOTAR > 45H\", \"PARKING\", \"\", \"\"], [\"\", \"KAMAL NADLOUSSE\", \"28/11 A LAS 18:00 HRS\", \"TANGER\", \"53741-D-40\", \"24H > 45H\", \"NACIONAL OUSSAMA\", \"\", \"\"], [\"\", \"ZNAIDI ZERHOUNI TAOUFIQ\", \"DE VIAJE CON OUALIHA MOHAMMED\", \"TANGER MED\", \"53744-D-40\", \"\", \"\", \"\", \"\"], [\"\", \"AMINE ZIKI\", \"A CONFIRMAR\", \"TANGER MED\", \"33517-D-40\", \"\", \"\", \"\", \"\"], [\"\", \"MOUJAHID NAOUFAL\", \"A CONFIRMAR\", \"ALGECIRAS\", \"32326-D-40\", \"\", \"84281-B-40\", \"\", \"\"], [\"\", \"GADDOUR ABDERRAHIM\", \"DE VIAJE CON GADDOUR HICHAM\", \"ALGECIRAS\", \"84127-B-40\", \"\", \"\", \"\", \"\"], [\"\", \"ARIFI KARIM\", \"A CONFIRMAR\", \"ALGECIRAS\", \"53747-D-40\", \"\", \"\", \"\", \"\"], [\"\", \"\", \"\", \"\", \"\", \"\", \"\", \"\", \"\"], [\"\", \"BOURZINE\", \"DE VIAJE\", \"DE VIAJE\", \"6559-D-40\", \"\", \"\", \"\", \"\"], [\"\", \"OUFQIR IBRAHIM\", \"DE VIAJE\", \"DE VIAJE\", \"5330-D-40\", \"\", \"\", \"\", \"\"], [\"\", \"BILAL BENIACH\", \"DE VIAJE\", \"DE VIAJE\", \"13923-D-40\", \"\", \"84124-B-40\", \"\", \"\"], [\"\", \"BOULAA YOUSSEF\", \"DE VIAJE\", \"DE VIAJE\", \"53750-D-40\", \"\", \"\", \"\", \"\"], [\"\", \"FERROUJ YOUNES\", \"DE VIAJE\", \"DE VIAJE\", \"33516-D-40\", \"\", \"\", \"\", \"\"], [\"\", \"EL-AAFI MOUNIR\", \"DE VIAJE\", \"DE VIAJE\", \"6653-D-40\", \"\", \"\", \"\", \"\"], [\"\", \"ES-SEHYMY KAMAL\", \"DE VIAJE\", \"DE VIAJE\", \"4903-D-40\", \"\", \"\", \"\", \"\"], [\"\", \"HJJOUJI ANASS\", \"DE VIAJE\", \"DE VIAJE\", \"6560-D-40\", \"\", \"\", \"\", \"\"], [\"\", \"EL METIOUI REDA\", \"DE VIAJE\", \"DE VIAJE\", \"67362-B-40\", \"\", \"\", \"\", \"\"], [\"\", \"BELKACEMI MOHAMMED\", \"DE VIAJE\", \"DE VIAJE\", \"68761-B-40\", \"\", \"\", \"\", \"\"], [\"\", \"AZIZ LECH-HAB\", \"DE VIAJE\", \"DE VIAJE\", \"67614-B-40\", \"\", \"70571-B-40\", \"\", \"\"], [\"\", \"CHAOUI ABDELKHALAQ\", \"DE VIAJE\", \"DE VIAJE\", \"68762-B-40\", \"\", \"70572-B-40\", \"\", \"\"], [\"\", \"SELLAMI ABDELJALIL\", \"DE VIAJE\", \"DE VIAJE\", \"4904-D-40\", \"\", \"72227-B-40\", \"\", \"\"], [\"\", \"DANDANE YOUSSEF\", \"DE VIAJE\", \"DE VIAJE\", \"84210-B-40\", \"\", \"84119-B-40\", \"\", \"\"], [\"\", \"DADA SOUFIANE\", \"DE VIAJE\", \"DE VIAJE\", \"16253-D-40\", \"\", \"84120-B-40\", \"\", \"\"], [\"\", \"HARBACH DRISS\", \"DE VIAJE\", \"DE VIAJE\", \"29788-D-40\", \"\", \"84121-B-40\", \"32327-D-40 / NETTOYAGE\", \"\"], [\"\", \"STITOU MOHAMED\", \"DE VIAJE\", \"DE VIAJE\", \"29949-D-40\", \"\", \"84123-B-40\", \"\", \"\"], [\"\", \"HOUF ABDELKARIM\", \"DE VIAJE\", \"DE VIAJE\", \"29951-D-40\", \"\", \"84125-B-40\", \"\", \"\"], [\"\", \"IBN OMAR MOHAMMED\", \"DE VIAJE\", \"DE VIAJE\", \"53745-D-40\", \"\", \"84126-B-40\", \"\", \"\"], [\"\", \"AYMANE CHATT\", \"DE VIAJE\", \"DE VIAJE\", \"13921-D-40\", \"\", \"84128-B-40\", \"\", \"\"], [\"\", \"EL KAMELI  MORAD\", \"DE VIAJE\", \"DE VIAJE\", \"5327-D-40\", \"\", \"84210-B-40\", \"\", \"\"], [\"\", \"KAABOUN\", \"DE VIAJE\", \"DE VIAJE\", \"53740-D-40\", \"\", \"84280-B-40\", \"\", \"\"], [\"\", \"ALAMI-OUALI HOUCINE\", \"DE VIAJE\", \"DE VIAJE\", \"53751-D-40\", \"\", \"\", \"\", \"\"], [\"\", \"MOANGAR MOHAMMED\", \"DE VIAJE\", \"DE VIAJE\", \"33509-D-40\", \"\", \"\", \"\", \"\"], [\"\", \"BAGGAR FAHD\", \"DE VIAJE\", \"DE VIAJE\", \"70572-B-40\", \"\", \"\", \"\", \"\"], [\"\", \"ABDELKARIM OUKRAD\", \"DE VIAJE CON AZIM AISSAM\", \"BASE\", \"32325-D-40\", \"\", \"\", \"\", \"\"]]", "rebRowsJson": "[[\"TURNO\", \"CHOFER\", \"TRACTORA\", \"DESTINO\", \"FECHA\", \"HORAS DE ESPERA\", \"MOTIVO DE ESPERA\", \"\", \"\"], [\"TURNO\", \"CHÓFER\", \"TRACTORA\", \"DESTINO\", \"FECHA\", \"ESPERA TOTAL\", \"PAUSA 24H\", \"ESPERA ADICIONAL\", \"MOTIVO\"], [\"1\", \"HINA MOSTAFA\", \"33515-D-40\", \"ZGZ\", \"29/09/2026\", \"27 HORAS\", \"su pausa de 24h\", \"3 h\", \"Falta salida\"], [\"2\", \"MUSTAPHA FARIS\", \"67361-B-40\", \"ZGZ\", \"29/09/2026\", \"30 HORAS\", \"su pausa de 24h\", \"4 h\", \"Falta salida\"], [\"3\", \"IBN OMAR\", \"53745-D-40\", \"BASE\", \"30/09/2026\", \"33 HORAS\", \"su pausa de 24h\", \"9 h\", \"Falta de despacho\"], [\"4\", \"NOUALI / BOUALI\", \"53746-D-40\", \"BASE\", \"30/09/2026\", \"32 HORAS\", \"su pausa de 24h\", \"8 h\", \"Falta salida\"], [\"5\", \"ACHIBANE HAMZA\", \"84128-B-40\", \"VIGO\", \"30/09/2026\", \"48 HORAS\", \"su pausa de 24h\", \"24 h\", \"Falta de despacho\"], [\"6\", \"JAMAL EDDINE ALOUI\", \"70571-B-40\", \"ZGZ\", \"01/10/2026\", \"29 HORAS\", \"su pausa de 24h\", \"5 h\", \"Falta salida\"], [\"7\", \"TARIK KHATMAOUI\", \"68766-B-40\", \"ZGZ\", \"01/10/2026\", \"28 HORAS\", \"su pausa de 24h\", \"4 h\", \"Falta salida\"], [\"8\", \"ZAKIK AHMED\", \"13923-D-40\", \"BASE\", \"01/10/2026\", \"32 HORAS\", \"su pausa de 24h\", \"8 h\", \"Falta salida\"], [\"9\", \"EZAYDI MUSTAPHA\", \"53742-D-40\", \"ZGZ\", \"01/10/2026\", \"43 HORAS\", \"su pausa de 24h\", \"19 h\", \"Falta de despacho\"], [\"10\", \"AHMED ROHMANI\", \"84281-B-40\", \"ZGZ\", \"01/10/2026\", \"40 HORAS\", \"su pausa de 24h\", \"16 h\", \"Falta de despacho\"], [\"11\", \"BRAHIM BEN MESSOUD\", \"32328-D-40\", \"MADRID\", \"01/10/2026\", \"29 HORAS\", \"su pausa de 24h\", \"5 h\", \"Falta salida\"], [\"12\", \"MEHDI EL KAS\", \"16254-D-40\", \"ZGZ\", \"02/10/2026\", \"48 HORAS\", \"su pausa de 24h\", \"24 h\", \"Falta de despacho\"], [\"13\", \"KOURIAT YOUNES\", \"53743-D-40\", \"VIGO\", \"03/10/2026\", \"24 HORAS\", \"su pausa de 24h\", \"0 h\", \"**\"], [\"14\", \"OUFQIR IBRAHIM\", \"50695-B-40\", \"NAVARRA\", \"04/10/2026\", \"24 HORAS\", \"su pausa de 24h\", \"0 h\", \"**\"], [\"15\", \"ABDELALI EL AMRI\", \"29788-D-40\", \"PDM\", \"03/10/2026\", \"42 HORAS\", \"su pausa de 24h\", \"16 h\", \"Falta de despacho\"], [\"16\", \"REDOUANE AIT KADDOUR\", \"16257-D-40\", \"ZGZ\", \"03/10/2026\", \"36 HORAS\", \"su pausa de 24h\", \"12 h\", \"Falta salida\"], [\"17\", \"BEKKALI ABDESLAM\", \"32327-D-40\", \"ZGZ\", \"03/10/2026\", \"24 HORAS\", \"su pausa de 24h\", \"0 h\", \"**\"], [\"18\", \"MEJDOUBI MOHAMED\", \"5942-D-40\", \"VIGO\", \"03/10/2026\", \"48 HORAS\", \"su pausa de 24h\", \"24 h\", \"Falta de despacho\"], [\"TURNO\", \"CHÓFER\", \"TRACTORA\", \"DESTINO\", \"FECHA\", \"ESPERA TOTAL\", \"PAUSA 24H\", \"ESPERA ADICIONAL\", \"MOTIVO\"], [\"1\", \"ABBES NAOUAOUI\", \"6560-D-40\", \"BASE\", \"07/10/2026\", \"29 HORAS\", \"su pausa de 24h\", \"5 h\", \"Falta salida\"], [\"2\", \"HOUCINE ALAMI-OUALI\", \"53751-D-40\", \"BASE\", \"07/10/2026\", \"13  HORAS\", \"**\", \"**\", \"**\"], [\"3\", \"AZELAARAB KHRIBICH\", \"6653-D-40\", \"ZGZ\", \"07/10/2026\", \"24 HORAS\", \"su pausa de 24h\", \"0 h\", \"**\"], [\"4\", \"ARIFI KARIM\", \"53747-D-40\", \"ZGZ\", \"08/10/2026\", \"28 HORAS\", \"su pausa de 24h\", \"4 h\", \"Falta salida\"], [\"5\", \"SELLAMI ABDEJALIL\", \"4904-D-40\", \"MECO\", \"10/10/2026\", \"44 HORAS\", \"su pausa de 24h\", \"20 h\", \"Falta de despacho\"], [\"6\", \"EL HIRI NOUREDDINE\", \"29951-D-40\", \"BASE\", \"10/10/2026\", \"34 HORAS\", \"su pausa de 24h\", \"10 h\", \"Falta salida\"], [\"7\", \"MUSTAPHA FARIS\", \"53748-D-40\", \"BCN\", \"10/10/2026\", \"27 HORAS\", \"su pausa de 24h\", \"3 h\", \"Falta salida\"], [\"8\", \"ABDESSELAM GOUMI\", \"84121-B-40\", \"ARTEIXO\", \"10/10/2026\", \"24 HORAS\", \"su pausa de 24h\", \"0 h\", \"**\"], [\"9\", \"YASSINE OUKRAD\", \"5326-D-40\", \"BCN\", \"10/10/2026\", \"26 HORAS\", \"su pausa de 24h\", \"2 h\", \"Falta salida\"], [\"10\", \"BOULAA YOUSSEF\", \"5928-D-40\", \"BASE\", \"11/10/2026\", \"48 HORAS\", \"su pausa de 24h\", \"24 h\", \"Festivo en España\"], [\"11\", \"HASSAN EL BOUZRATI\", \"4907-D-40\", \"BASE\", \"11/10/2026\", \"48 HORAS\", \"su pausa de 24h\", \"24 h\", \"Festivo en España\"], [\"12\", \"HICHAM YAZGHI MARTAH\", \"16256-D-40\", \"ZGZ\", \"13/10/2026\", \"40 HORAS\", \"su pausa de 24h\", \"16 h\", \"Festivo en España\"], [\"13\", \"DAHRAOUI AYOUB\", \"72226-B-40\", \"ARTEIXO\", \"13/10/2026\", \"32 HORAS\", \"su pausa de 24h\", \"8 h\", \"Falta salida\"], [\"TURNO\", \"CHÓFER\", \"TRACTORA\", \"DESTINO\", \"FECHA\", \"HORAS DE ESPERA\", \"**\", \"**\", \"MOTIVO DE ESPERA\"], [\"1\", \"AHMED ZAKIK\", \"13923-D-40\", \"BCN\", \"16/10/2026\", \"27 HORAS\", \"su pausa de 24h\", \"3 h\", \"**\"], [\"2\", \"EL BEKKALI ABDESSALAM\", \"32327-D-40\", \"ZGZ\", \"16/10/2026\", \"24 HORAS\", \"su pausa de 24h\", \"0 h\", \"**\"], [\"3\", \"MOHAMED EL OUAZZANE\", \"32379-D-40\", \"BCN\", \"17/10/2026\", \"27 HORAS\", \"su pausa de 24h\", \"3 h\", \"**\"], [\"4\", \"MOHAMED AIT SBAA\", \"13921-D-40\", \"ZGZ\", \"17/10/2026\", \"28 HORAS\", \"su pausa de 24h\", \"4 h\", \"**\"], [\"5\", \"AZIZ BEN MESSAOUD\", \"29949-D-40\", \"ZGZ\", \"18/10/2026\", \"26 HORAS\", \"su pausa de 24h\", \"2 h\", \"**\"], [\"6\", \"ABDELLATIF EL AKEL ISSAOUI\", \"16253-D-40\", \"PAMPLONA\", \"18/10/2026\", \"28 HORAS\", \"su pausa de 24h\", \"4 h\", \"**\"], [\"7\", \"AGOUZOUL ABDELLAH\", \"70573-B-40\", \"ARAZURI\", \"18/10/2026\", \"26 HORAS\", \"su pausa de 24h\", \"2 h\", \"**\"], [\"8\", \"AHMED ROHMANI\", \"84281-B-40\", \"PAMPLONA\", \"18/10/2026\", \"26 HORAS\", \"su pausa de 24h\", \"2 h\", \"**\"], [\"9\", \"IBN OMAR MOHAMED\", \"53745-D-40\", \"ZGZ\", \"18/10/2026\", \"28 HORAS\", \"su pausa de 24h\", \"4 h\", \"**\"], [\"10\", \"BAGGAR FAHD\", \"70572-B-40\", \"BASE\", \"19/10/2026\", \"36 HORAS\", \"su pausa de 24h\", \"12 h\", \"Falta de despacho\"], [\"11\", \"OUSSAMA HALHOUL\", \"4906-D-40\", \"ARAZURI\", \"20/10/2026\", \"26 HORAS\", \"su pausa de 24h\", \"2 h\", \"**\"], [\"12\", \"MTIOUI MOHAMMED REDA\", \"67362-B-40\", \"PDM\", \"24/10/2026\", \"26 HORAS\", \"su pausa de 24h\", \"2 h\", \"**\"], [\"13\", \"HAUUAS HICHAM\", \"84120-B-40\", \"ZGZ\", \"24/10/2026\", \"26 HORAS\", \"su pausa de 24h\", \"2 h\", \"**\"], [\"14\", \"ARIFI KARIM\", \"53747-D-40\", \"BCN\", \"24/10/2026\", \"27 HORAS\", \"su pausa de 24h\", \"3 h\", \"**\"], [\"15\", \"MEHDI EL KAS\", \"16254-D-40\", \"PALENCIA\", \"24/10/2026\", \"25 HORAS\", \"su pausa de 24h\", \"1 h\", \"**\"], [\"16\", \"AKKAAZI RACHID\", \"84119-B-40\", \"BCN\", \"26/10/2026\", \"43 HORAS\", \"su pausa de 24h\", \"19 h\", \"Falta de despacho\"], [\"17\", \"MOANGAR MOHAMMED\", \"33509-D-40\", \"VALLS\", \"26/10/2026\", \"33 HORAS\", \"su pausa de 24h\", \"9 h\", \"Falta de despacho\"], [\"18\", \"BOULAA YOUSSEF\", \"53750-D-40\", \"BCN\", \"26/10/2026\", \"28 HORAS\", \"su pausa de 24h\", \"4 h\", \"**\"], [\"19\", \"HASSAN EL BOUZRATI\", \"4907-D-40\", \"PDM\", \"27/10/2026\", \"9 HORAS\", \"**\", \"**\", \"**\"], [\"TURNO\", \"CHÓFER\", \"TRACTORA\", \"DESTINO\", \"FECHA\", \"HORAS DE ESPERA\", \"**\", \"**\", \"MOTIVO DE ESPERA\"], [\"1\", \"ALLAM MOHAMED(WALID LOG)\", \"23287-B-40\", \"BASE\", \"31/10/2026\", \"**\", \"**\", \"**\", \"**\"], [\"2\", \"TAHA BURAS (T.F.G Logistique)\", \"8363-D-40\", \"ZGZ\", \"31/10/2026\", \"**\", \"**\", \"**\", \"**\"], [\"3\", \"Maanen Youness (Sd Logistique)\", \"51129-D-40\", \"VIGO\", \"01/11/2026\", \"**\", \"**\", \"**\", \"**\"], [\"4\", \"Tagui Mohamed (Walid Log)\", \"99311-B-40\", \"LEON\", \"02/11/2026\", \"**\", \"**\", \"**\", \"**\"], [\"5\", \"OUCHBA MOHA\", \"32329-D-40\", \"BASE\", \"30/10/2026\", \"36 HORAS\", \"su pausa de 24h\", \"12 h\", \"Falta de despacho\"], [\"6\", \"SELLAMI ABDELJALIL\", \"4904-D-40\", \"BASE\", \"31/10/2026\", \"36 HORAS\", \"su pausa de 24h\", \"13 h\", \"Falta de despacho\"], [\"7\", \"ZOUBAIR AMGHAR\", \"53749-D-40\", \"BASE\", \"30/10/2026\", \"26 HORAS\", \"su pausa de 24h\", \"2 h\", \"**\"], [\"8\", \"NOUALI BILAL\", \"53746-D-40\", \"PAMPLONA\", \"31/10/2026\", \"46 HORAS\", \"su pausa de 24h\", \"22 h\", \"Falta de despacho\"], [\"9\", \"HINA MOSTAFA\", \"33515-D-40\", \"ZGZ\", \"01/11/2026\", \"48 HORAS\", \"su pausa de 24h\", \"24 h\", \"Falta de despacho\"], [\"10\", \"MAROUANE EN-NOUR\", \"84124-B-40\", \"VALLADOLID\", \"31/10/2026\", \"27 HORAS\", \"su pausa de 24h\", \"3 h\", \"**\"], [\"11\", \"CHAOUI ABDELKHALAQ\", \"68762-B-40\", \"FIGUERUELAS\", \"02/11/2026\", \"36 HORAS\", \"su pausa de 24h\", \"12 h\", \"Falta de despacho\"], [\"12\", \"DANDANE YOUSSEF\", \"50696-B-40\", \"ZGZ\", \"01/11/2026\", \"45 HORAS\", \"su pausa de 24h\", \"21 h\", \"Falta de despacho\"], [\"13\", \"FAHD EL BAGGAR\", \"70572-B-40\", \"BASE\", \"01/11/2026\", \"29 HORAS\", \"su pausa de 24h\", \"5 h\", \"**\"], [\"14\", \"TARGHI BAKKALI MOHAMED\", \"67614-B-40\", \"BASE\", \"02/11/2026\", \"49 HORAS\", \"su pausa de 24h\", \"25 h\", \"Falta de despacho\"], [\"15\", \"ACHIBANE\", \"84128-B-40\", \"ZGZ\", \"01/11/2026\", \"25 HORAS\", \"su pausa de 24h\", \"1 h\", \"**\"], [\"16\", \"ZOUHAIR ER-ROUGUY\", \"29954-D-40\", \"ZGZ\", \"01/11/2026\", \"26 HORAS\", \"su pausa de 24h\", \"2 h\", \"**\"], [\"17\", \"HICHAM HANAFI\", \"33508-D-40\", \"PAMPLONA\", \"03/11/2026\", \"41 HORAS\", \"su pausa de 24h\", \"17 h\", \"Falta de despacho\"], [\"18\", \"AHMED ROHMANI\", \"84281-B-40\", \"PAMPLONA\", \"03/11/2026\", \"29 HORAS\", \"su pausa de 24h\", \"5 h\", \"**\"], [\"19\", \"FANJALI YASSINE Y BAHIA ABDELMOULA\", \"29952-D-40\", \"BASE\", \"04/11/2026\", \"53 HORAS\", \"su pausa de 24h\", \"29 h\", \"Falta de despacho\"], [\"20\", \"NADLOUSSE KAMAL\", \"53741-D-40\", \"BCN\", \"02/11/2026\", \"41 HORAS\", \"su pausa de 24h\", \"17 h\", \"Falta de despacho\"], [\"21\", \"MOSTAFA EZAYDI\", \"53742-D-40\", \"BASE\", \"05/11/2026\", \"40 HORAS\", \"su pausa de 24h\", \"16 h\", \"Falta de despacho\"], [\"TURNO\", \"CHÓFER\", \"TRACTORA\", \"DESTINO\", \"FECHA\", \"HORAS DE ESPERA\", \"**\", \"**\", \"MOTIVO DE ESPERA\"], [\"1\", \"MSAOURI MOHAMED(ALJ)\", \"1529-D-40\", \"ZGZ\", \"07/11/2026\", \"**\", \"**\", \"**\", \"**\"], [\"2\", \"AZIM HACHIM (TWIN TRANS)\", \"40189-D-40\", \"ZGZ\", \"08/11/2026\", \"**\", \"**\", \"**\", \"**\"], [\"3\", \"RACHID ZOUKRI (LEVEL TRANS)\", \"20509-D-40\", \"ZGZ\", \"08/11/2026\", \"**\", \"**\", \"**\", \"**\"], [\"4\", \"CHAOUI ABDELKHALAQ\", \"68762-B-40\", \"ZGZ\", \"07/11/2026\", \"58 HORAS\", \"su pausa de 45h\", \"13 h\", \"Falta de despacho\"], [\"5\", \"KARIM EL ARIFI\", \"53747-D-40\", \"ZGZ\", \"07/11/2026\", \"30 HORAS\", \"su pausa de 24h\", \"6 h\", \"**\"], [\"6\", \"LAGRAICH YOUSSEF\", \"4905-D-40\", \"ARTEIXO\", \"08/11/2026\", \"33 HORAS\", \"su pausa de 24h\", \"9 h\", \"Falta de despacho\"], [\"7\", \"MEJDOUBI MOHAMED\", \"5942-D-40\", \"ZGZ\", \"07/11/2026\", \"26 HORAS\", \"su pausa de 24h\", \"2 h\", \"**\"], [\"8\", \"HAMZA EL AATTAKA\", \"32324-D-40\", \"VIGO\", \"08/11/2026\", \"48 HORAS\", \"su pausa de 24h\", \"24 h\", \"TRT EN TALLER\"], [\"9\", \"EL HIRI NOUREDDINE\", \"29951-D-40\", \"BCN\", \"09/11/2026\", \"27 HORAS\", \"su pausa de 24h\", \"3 h\", \"**\"], [\"10\", \"BILAL NOUALI\", \"53746-D-40\", \"BASE\", \"07/11/2026\", \"44 HORAS\", \"su pausa de 24h\", \"20 h\", \"Falta de despacho\"], [\"TURNO\", \"CHÓFER\", \"TRACTORA\", \"DESTINO\", \"FECHA\", \"HORAS DE ESPERA\", \"**\", \"**\", \"MOTIVO DE ESPERA\"], [\"1\", \"SEDDI MOHAMED (TWIN)\", \"29532-A-72\", \"BASE\", \"13/11/2026\", \"**\", \"**\", \"**\", \"**\"], [\"2\", \"EL MAHI ABDELADIME\", \"50694-B-40\", \"BASE\", \"12/11/2026\", \"24 HORAS\", \"su pausa de 24h\", \"0 h\", \"**\"], [\"3\", \"GOUMI ABDESLAM\", \"84121-B-40\", \"BASE\", \"12/11/2026\", \"24 HORAS\", \"su pausa de 24h\", \"0 h\", \"**\"], [\"4\", \"ACHIBANE HAMZA\", \"84128-B-40\", \"BASE\", \"13/11/2026\", \"31 HORAS\", \"su pausa de 24h\", \"7 h\", \"Falta de despacho\"], [\"5\", \"KAMELI MOURAD\", \"5327-D-40\", \"BASE\", \"13/11/2026\", \"3 DIAS\", \"su pausa de 24h\", \"48 h\", \"Falta de despacho\"], [\"6\", \"FARIS MUSTAPHA\", \"53748-D-40\", \"BASE\", \"13/11/2026\", \"44 HORAS\", \"su pausa de 24h\", \"20 h\", \"Falta de despacho\"], [\"7\", \"BELFKIH ABDELMAJID\", \"84123-B-40\", \"ZGZ\", \"14/11/2026\", \"3 DIAS\", \"su pausa de 24h\", \"48 h\", \"Falta de despacho\"], [\"8\", \"CHAOUI ABDELKHALEK\", \"68762-B-40\", \"PAMPLONA\", \"14/11/2026\", \"48 HORAS\", \"su pausa de 45h\", \"3 h\", \"**\"], [\"9\", \"TARGHI BAKKALI MOHAMED\", \"67614-B-40\", \"BCN\", \"14/11/2026\", \"28 HORAS\", \"su pausa de 24h\", \"4 h\", \"**\"], [\"10\", \"DRISS HARBACH\", \"29788-D-40\", \"ARTEIXO\", \"14/11/2026\", \"29 HORAS\", \"su pausa de 24h\", \"5 h\", \"**\"], [\"11\", \"BILAL BENIAICH\", \"13923-D-40\", \"ARTEIXO\", \"14/11/2026\", \"24 HORAS\", \"su pausa de 24h\", \"0 h\", \"**\"], [\"12\", \"BAGGAD FAHD\", \"70572-B-40\", \"BURGOS\", \"15/11/2026\", \"24 HORAS\", \"su pausa de 24h\", \"0 h\", \"**\"], [\"13\", \"AZEDDIN RAFIK\", \"29953-D-40\", \"VALLS\", \"15/11/2026\", \"36 HORAS\", \"su pausa de 24h\", \"12 h\", \"Falta de despacho\"], [\"14\", \"HINA MOSTAFA\", \"33515-D-40\", \"BASE\", \"16/11/2026\", \"26 HORAS\", \"su pausa de 24h\", \"2 h\", \"**\"], [\"15\", \"IBN OMAR MOHAMMED\", \"53745-D-40\", \"PAMPLONA\", \"16/11/2026\", \"36 HORAS\", \"su pausa de 24h\", \"12 h\", \"Falta de despacho\"], [\"16\", \"NAOUAFAL MOUJAHID\", \"32326-D-40\", \"BASE\", \"16/11/2026\", \"40 HORAS\", \"su pausa de 24h\", \"16 h\", \"Falta de despacho\"], [\"17\", \"SELLAMI ABDELJALIL\", \"4904-D-40\", \"VIGO\", \"16/11/2026\", \"54 HORAS\", \"su pausa de 24h\", \"30 h\", \"Falta de despacho\"], [\"18\", \"HICHAM HAUUAS\", \"84120-B-40\", \"PAMPLONA\", \"16/11/2026\", \"31 HORAS\", \"su pausa de 24h\", \"8 h\", \"Falta de despacho\"], [\"19\", \"HOUCINE ALAMI OUALI\", \"53751-D-40\", \"ZGZ\", \"17/11/2026\", \"27 HORAS\", \"su pausa de 24h\", \"3 h\", \"**\"], [\"TURNO\", \"CHÓFER\", \"TRACTORA\", \"POSICION\", \"HORA DE SALIDA\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"BOULAA YOUSSEF\", \"53750-D-40\", \"BCN\", \"ASIGNADO\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"AZIZ LECH-HAB\", \"5328-D-40\", \"BCN\", \"ASIGNADO\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"HJJOUJI ANASS\", \"6560-D-40\", \"BASE\", \"ASIGNADO\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"ACHRAF EL YAHYAOUI (LAVAL)\", \"85960-B-40\", \"BCN\", \"ASIGNADO\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"ZIKI AMINE\", \"33517-D-40\", \"BASE\", \"ASIGNADO\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"BRAHIM BEN MESSOUAD\", \"32328-D-40\", \"CIM\", \"ASIGNADO\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"MSAOURI (ALJ)\", \"1529-D-40\", \"ZGZ\", \"ASIGNADO\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"RACHID (LEVEL LINES)\", \"20509-D-40\", \"ZGZ\", \"ASIGNADO\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"AMGHAR ZOUBAIR\", \"53749-D-40\", \"BASE\", \"ASIGNADO\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"NOURDDIN EL HASSIOUTI\", \"67363-B-40\", \"ZGZ\", \"ASIGNADO\", \"\", \"\", \"\", \"\"], [\"EURO\", \"EL MALMI YASSINE\", \"68760-B-40\", \"EPILA\", \"ASIGNADO\", \"\", \"\", \"\", \"\"], [\"EURO\", \"MEJDOUBI MOHAMED\", \"5942-D-40\", \"PEDROLA\", \"ASIGNADO\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"OUSSAMA HALHOUL\", \"4906-D-40\", \"BURGOS\", \"ASIGNADO\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"BILAL NOUALI\", \"53746-D-40\", \"PAMPLONA\", \"ASIGNADO\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"LAGRAICH YOUSSEF\", \"4905-D-40\", \"PAMPLONA\", \"ASIGNADO\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"OUCHBA MOHA\", \"32329-D-40\", \"PT\", \"ASIGNADO\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"ZAKARIA TALIBI\", \"53739-D-40\", \"ARTEIXO\", \"ASIGNADO\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"MAROUANE EN-NOUR\", \"84124-B-40\", \"ZGZ\", \"ASIGNADO\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"AHMED ROHMANI\", \"84281-B-40\", \"ZGZ\", \"ASIGNADO\", \"\", \"\", \"\", \"\"], [\"EURO\", \"JAMAL ED-DINE ALOUI\", \"70571-B-40\", \"ALGECIRAS\", \"HOY A LAS 18:00 HRS\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"ARIFI KARIM\", \"53747-D-40\", \"ZGZ\", \"ASIGNADO\", \"\", \"\", \"\", \"\"], [\"TURNO\", \"CHÓFER\", \"TRACTORA\", \"POSICION\", \"HORA DE SALIDA\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"AIT KADDOUR\", \"16257-D-40\", \"PAMPLONA\", \"ASIGNADO\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"CHAOUI ABDELKHALAQ\", \"68762-B-40\", \"ZGZ\", \"ASIGNADO\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"BILAL BENIACH\", \"13923-D-40\", \"ZGZ\", \"ASIGNADO\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"EL-AAFI MOUNIR\", \"6653-D-40\", \"ALGECIRAS\", \"DISPONIBLE\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"BELKACEMI MOHAMMED\", \"68761-B-40\", \"ALGECIRAS\", \"HOY A LAS 21:30 HRS\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"SELLAMI ABDELJALIL\", \"4904-D-40\", \"ALGECIRAS\", \"28/11 A LAS 11:00 HRS\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"HASSAN EL BOUZRATI\", \"4907-D-40\", \"PT\", \"A CONFIRMAR\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"YASSINE OUKRAD\", \"5326-D-40\", \"GRANADA\", \"A CONFIRMAR\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"AKKAAZI RACHID\", \"84119-B-40\", \"PT\", \"A CONFIRMAR\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"MEHDI EL KAS\", \"16254-D-40\", \"\", \"\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"HINA MOSTAFA\", \"33515-D-40\", \"\", \"\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"MOUIZE LAMARTI\", \"5328-D-40\", \"\", \"\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"MOHAMED EL MOANGAR\", \"33509-D-40\", \"\", \"\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"DANDANE YOUSSEF\", \"84210-B-40\", \"\", \"\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"EL METIOUI REDA\", \"67362-B-40\", \"\", \"\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"IBN OMAR MOHAMED\", \"53745-D-40\", \"\", \"\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"ZOUHAIR ER-ROUGUY\", \"29954-B-40\", \"\", \"\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"HICHAM YAZGHI MARTAH\", \"16256-D-40\", \"\", \"\", \"\", \"\", \"\", \"\"], [\"CONFIRMADO\", \"EL KAMELI MOURAD\", \"5327-D-40\", \"\", \"\", \"\", \"\", \"\", \"\"], [\"\", \"\", \"\", \"\", \"stitou DESDE ALG\", \"\", \"\", \"\", \"\"], [\"A CONFIRMAR\", \"MUSTAPHA FARIS\", \"53748-D-40\", \"\", \"\", \"\", \"\", \"\", \"\"], [\"\", \"AYMANE CHATT\", \"13921-D-40\", \"\", \"OUCHAALI DESDE ALG\", \"2666939\", \"\", \"\", \"\"], [\"\", \"SOUFIANE DADA\", \"16253-D-40\", \"\", \"\", \"\", \"\", \"\", \"\"], [\"\", \"STITOU MOHAMED\", \"29949-D-40\", \"\", \"\", \"\", \"\", \"\", \"\"], [\"\", \"HOUF ABDELKARIM\", \"29951-D-40\", \"\", \"\", \"\", \"\", \"\", \"\"], [\"\", \"AYYOUB DAHRAOUI\", \"72226-B-40\", \"\", \"\", \"\", \"\", \"\", \"\"], [\"\", \"MOHCINE EL AIDI\", \"29955-D-40\", \"No quiere\", \"\", \"\", \"\", \"\", \"\"]]", "refDate": "2026-11-27", "importedAt": "2026-11-27T15:28:00.000Z", "fileName": "Disponibilidad_2026.xlsx"};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const H=36e5,M=6e4;
+const CATS=[
+ {k:'now',l:'Disponibles maintenant',c:'var(--ok)'},
+ {k:'soon',l:'Dans les 6 h',c:'var(--soon)'},
+ {k:'rest',l:'En repos',c:'var(--later)'},
+ {k:'drive',l:'En service',c:'var(--drive)'},
+ {k:'confirm',l:'À confirmer',c:'var(--conf)'},
+ {k:'trip',l:'En voyage',c:'var(--trip)'},
+ {k:'reb',l:'Rebotar',c:'var(--reb)',group:true}];
+const CMAP=Object.fromEntries(CATS.map(c=>[c.k,c]));CMAP.other={k:'other',l:'Autre',c:'var(--later)'};
+/* Règles : minutes */
+const RULES={
+ UE:{name:'UE / AETR',pauseAfter:270,dayDrive:540,dayDriveExt:600,maxExt:2,dailyRest:660,dailyRestRed:540,maxRed:3,crewWindow:30},
+ MA:{name:'Maroc',pauseAfter:270,dayDrive:540,dayDriveExt:540,maxExt:0,dailyRest:720,dailyRestRed:720,maxRed:0,crewWindow:30}};
+const REST_TYPES={
+ UE:[{k:'d11',l:'Journalier normal · 11 h',m:660},{k:'d9',l:'Journalier réduit · 9 h',m:540,red:true},{k:'d3',l:'Fractionné · 1re partie 3 h',m:180,split:true},{k:'d9s',l:'Fractionné · 2e partie 9 h',m:540},{k:'w45',l:'Hebdomadaire normal · 45 h',m:2700,week:true},{k:'w24',l:'Hebdomadaire réduit · 24 h',m:1440,week:true,wred:true}],
+ MA:[{k:'m12',l:'Journalier · 12 h',m:720},{k:'w45',l:'Hebdomadaire · 45 h (durée UE)',m:2700,week:true},{k:'w24',l:'Hebdomadaire réduit · 24 h (durée UE)',m:1440,week:true,wred:true}]};
+const PLATE=/\b\d{3,6}[\s-]?[A-Z][\s-]?\d{2}\b/;
+let board=null,overrides={},filter='',editing=null,readOnly=false,added={};
+
+const keyOf=n=>n.toUpperCase().normalize('NFD').replace(/[^A-Z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80)||'X';
+function refDay(){const [y,m,d]=(board?.refDate||'').split('-').map(Number);return y?new Date(y,m-1,d):new Date(new Date().setHours(0,0,0,0))}
+function parseDispo(txt){
+  const s=(txt||'').toUpperCase().trim();const ref=refDay();
+  if(!s) return {kind:'other',label:'—'};
+  if(/^DISPONIBLE/.test(s)) return {kind:'now',label:'Disponible'};
+  if(/VIAJE/.test(s)) return {kind:'trip',label:txt};
+  if(/ASIGNADO/.test(s)) return {kind:'assigned',label:'Affecté'};
+  if(/CONFIRMAR/.test(s)) return {kind:'confirm',label:'À confirmer'};
+  const tm=s.match(/(\d{1,2})\s*[:H.]\s*(\d{2})/);
+  const hh=tm?+tm[1]:0,mm=tm?+tm[2]:0;
+  let d=null;
+  if(/HOY/.test(s)) d=new Date(ref);
+  else if(/MA[ÑN]ANA/.test(s)) d=new Date(ref.getFullYear(),ref.getMonth(),ref.getDate()+1);
+  else{const dm=s.match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/);
+    if(dm){let y=dm[3]?+dm[3]:ref.getFullYear();if(y<100)y+=2000;const mo=+dm[2]-1;
+      if(!dm[3]&&mo<ref.getMonth()-6)y++;d=new Date(y,mo,+dm[1]);}}
+  if(d){d.setHours(hh,mm,0,0);return {kind:'at',at:d,label:txt}}
+  return {kind:'other',label:txt};
+}
+function parseRows(rows){
+  const out=[];let grp=0,idx=null;
+  rows.forEach(r=>{
+    const c=r.map(v=>String(v??'').replace(/ /g,' ').trim());
+    const up=c.map(v=>v.toUpperCase());
+    if(up.includes('CHOFER')&&up.some(v=>v.startsWith('DISPONIBILIDAD'))){grp++;idx={t:up.indexOf('TURNO'),n:up.indexOf('CHOFER'),d:up.findIndex(v=>v.startsWith('DISPONIBILIDAD')),p:up.indexOf('POSICION')};return}
+    if(!idx||!c[idx.n]) return;
+    const extra=c.map((v,j)=>({v,j})).filter(o=>o.j>idx.p&&o.j!==idx.t&&o.v);
+    const plateO=extra.find(o=>o.j<=6&&PLATE.test(o.v.toUpperCase())&&o.v.replace(PLATE,'').trim().length<4);
+    const tags=extra.filter(o=>o!==plateO).map(o=>o.v);
+    out.push({key:keyOf(c[idx.n])+'-'+grp,name:c[idx.n],grp,turno:idx.t>=0?c[idx.t]:'',dispo:c[idx.d],pos:c[idx.p]||'',plate:plateO?plateO.v:'',tags});
+  });
+  return out;
+}
+/* Code régime hebdo du fichier : "45H > 24H", "24H>> 45H", "REBOTAR > 45H" */
+function weekly(d){
+  for(const t of d.tags){const u=t.toUpperCase().replace(/\s+/g,'');
+    let m=u.match(/^(\d{2})H>+(\d{2})H/);
+    if(m){const nx=+m[2];return {must:nx===45,txt:nx===45?`Prochain repos hebdo : 45 h obligatoire (dernier ${m[1]} h)`:`Prochain repos hebdo : 24 h réduit possible (dernier ${m[1]} h)`}}
+    if(/REBOTAR>+45H/.test(u)) return {must:true,txt:'Rebotar, puis repos hebdo 45 h'};
+  }
+  return null;
+}
+const tokKey=n=>keyOf(String(n).split(/\s+/).filter(Boolean).sort().join(' '));
+function allDrivers(){
+  if(!board)return [];
+  const base=parseRows(board.rows);const idx=new Map(base.map(d=>[tokKey(d.name),d]));
+  rebCur.forEach(r=>{const d=idx.get(tokKey(r.name));
+    if(d){d.reb=r}else{const nd={key:'R-'+keyOf(r.name),name:r.name,grp:'R',turno:'',dispo:r.sal,pos:r.pos||'',plate:r.plate,tags:r.note?[r.note]:[],reb:r};base.push(nd);idx.set(tokKey(r.name),nd)}});
+  Object.values(added).forEach(a=>{base.push({key:'A-'+a.id,id:a.id,name:a.name,grp:'A',turno:a.turno||'',dispo:a.dispo,pos:a.pos||'',plate:a.plate||'',tags:[a.sit,a.wk,a.note].filter(Boolean),added:true,addRule:a.rule,rebotar:!!a.rebotar})});
+  const act=new Set(Object.values(waits).filter(w=>!w.end).map(w=>tokKey(w.name)));
+  base.forEach(d=>{d.isReb=!!(d.reb||d.rebotar||act.has(tokKey(d.name))||d.tags.some(t=>/REBOTAR/i.test(t)))});
+  return base;
+}
+const ruleOf=d=>overrides[d.key]?.rule||d.addRule||(d.tags.concat(d.pos).join(' ').toUpperCase().includes('NACIONAL')?'MA':'UE');
+
+/* Suivi de conduite : minutes de conduite, pause en cours, validité des pauses */
+function driveInfo(dr,rule,now){
+  const R=RULES[rule];const t=now.getTime();
+  const blockMin=dr.state==='drive'?(t-dr.blockStart)/M:0;
+  const cont=(dr.contBefore||0)+blockMin;
+  const day=(dr.accum||0)+blockMin;
+  const ampl=(t-dr.shiftStart)/M;
+  const breakMin=dr.state==='break'?(t-dr.breakStart)/M:0;
+  const red=(overrides_cur(dr)?.reduced)||0,ten=(overrides_cur(dr)?.ten)||0;
+  const dayMax=rule==='UE'&&ten<R.maxExt?R.dayDriveExt:R.dayDrive;
+  const restMin=rule==='UE'&&red<R.maxRed?R.dailyRestRed:R.dailyRest;
+  const latestRest=new Date(dr.shiftStart+(24*60-restMin)*M);
+  const warns=[];
+  if(cont>=R.pauseAfter) warns.push('Pause de 45 min obligatoire : 4 h 30 de conduite atteintes');
+  else if(dr.state==='drive'&&R.pauseAfter-cont<=15) warns.push('Pause à prévoir dans '+Math.max(0,Math.round(R.pauseAfter-cont))+' min');
+  if(day>=dayMax) warns.push(`Limite de conduite du jour atteinte (${dayMax/60} h)`);
+  else if(day>=R.dayDrive&&rule==='UE') warns.push('Au-delà de 9 h : compte comme journée à 10 h');
+  if(now>latestRest) warns.push('Repos journalier en retard : il devait commencer à '+fmtT(latestRest));
+  else if(latestRest-now<=H) warns.push('Repos journalier à commencer avant '+fmtT(latestRest));
+  return {cont,day,ampl,breakMin,dayMax,latestRest,warns};
+}
+let _cur=null;const overrides_cur=()=>_cur;
+
+function status(d,now){
+  const ov=overrides[d.key];const rule=ruleOf(d);_cur=ov;
+  if(ov?.drive) {const di=driveInfo(ov.drive,rule,now);return {kind:'drive',cat:'drive',di,ov,rule}}
+  let b=parseDispo(d.dispo),ovOn=false;
+  if(ov&&(ov.importedAt===board.importedAt||d.added)&&ov.mode&&ov.mode!=='reset'){ovOn=true;
+    b=ov.mode==='at'?{kind:'at',at:new Date(ov.at),label:'Modifié'}:{kind:ov.mode,label:CMAP[ov.mode]?.l||ov.mode};}
+  let cat=b.kind==='assigned'?'trip':b.kind;
+  if(b.kind==='at'){const diff=b.at-now;cat=diff<=0?'now':diff<=6*H?'soon':'rest'}
+  const warns=[];
+  if(ovOn&&ov.rest&&ov.mode==='at'&&ov.restEnd&&new Date(ov.at)<new Date(ov.restEnd)) warns.push('Disponibilité fixée avant la fin du repos réglementaire ('+fmtD(new Date(ov.restEnd))+' '+fmtT(new Date(ov.restEnd))+')');
+  if(ov?.reduced>RULES.UE.maxRed&&rule==='UE') warns.push('Plus de 3 repos journaliers réduits depuis le dernier repos hebdo');
+  if(ov?.ten>RULES.UE.maxExt&&rule==='UE') warns.push('Plus de 2 journées à 10 h cette semaine');
+  return {...b,cat,ov:ovOn?ov:null,rest:ovOn?ov.rest:null,rule,warns};
+}
+function dur(ms){const m=Math.round(Math.abs(ms)/M);if(m<60)return m+' min';const h=Math.floor(m/60),r=m%60;if(h<24)return h+' h'+(r?' '+String(r).padStart(2,'0'):'');const j=Math.floor(h/24);return j+' j '+(h%24)+' h'}
+const hm=min=>{min=Math.max(0,Math.round(min));return Math.floor(min/60)+' h '+String(min%60).padStart(2,'0')};
+const fmtT=d=>d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+const fmtD=d=>d.toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'});
+const sameDay=(a,b)=>a.toDateString()===b.toDateString();
+const localISO=d=>new Date(d-d.getTimezoneOffset()*M).toISOString().slice(0,16);
+
+function render(){
+  const now=new Date();
+  $('clock').textContent=fmtT(now);$('date').textContent=now.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+  if(!board){$('kpis').innerHTML='';$('alerts').innerHTML='';$('list').innerHTML='<div class="empty">Aucune donnée pour l\'instant. Importez le fichier « Disponibilidad » avec le bouton en haut.</div>';$('sched').innerHTML='';return}
+  const all=allDrivers().map(d=>{const st=status(d,now);st.cat0=st.cat;if(d.isReb)st.cat='reb';return {...d,s:st,wk:weekly(d)}});
+  all.forEach(d=>d.warns=d.s.kind==='drive'?d.s.di.warns:d.s.warns);
+  const cnt={};all.forEach(d=>cnt[d.s.cat]=(cnt[d.s.cat]||0)+1);
+  $('kpis').innerHTML=CATS.map((c,i)=>`<button type="button" class="kpi${i?'':' big'}" data-k="${c.k}" aria-pressed="${filter===c.k}"><span class="num">${cnt[c.k]||0}</span><span class="lab">${i?`<i class="dot" style="background:${c.c}"></i>`:'<i class="dot pulse" style="background:#fff"></i>'}${c.l}</span></button>`).join('');
+  const al=all.filter(d=>d.warns.length);
+  $('alerts').innerHTML=al.length?`<div class="alerts"><h2>À surveiller (${al.length})</h2><ul>${al.map(d=>`<li><b>${esc(d.name)}</b> : ${esc(d.warns.join(' · '))}</li>`).join('')}</ul></div>`:'';
+  const pos=[...new Set(all.map(d=>d.pos.toUpperCase()).filter(Boolean))].sort();
+  const ps=$('pos'),pv=ps.value;ps.innerHTML='<option value="">Toutes positions</option>'+pos.map(p=>`<option${p===pv?' selected':''}>${esc(p)}</option>`).join('');
+  const q=$('q').value.trim().toUpperCase(),g=$('grp').value,rl=$('rul').value;
+  const order={now:0,soon:1,drive:2,rest:3,confirm:4,other:5,trip:6};
+  $('rebPanel').hidden=filter!=='reb';if(filter==='reb')renderReb();
+  const vis=all.filter(d=>(!filter||d.s.cat===filter)&&(!pv||d.pos.toUpperCase()===pv)&&(!g||String(d.grp)===g)&&(!rl||d.s.rule===rl)&&(!q||[d.name,d.plate,d.pos,d.turno,d.dispo,...d.tags].join(' ').toUpperCase().includes(q)))
+    .sort((a,b)=>(b.warns.length?1:0)-(a.warns.length?1:0)||(a.isReb?1:0)-(b.isReb?1:0)||order[a.s.cat0]-order[b.s.cat0]||((a.s.at?.getTime()??0)-(b.s.at?.getTime()??0))||a.name.localeCompare(b.name));
+  $('list').innerHTML=vis.length?vis.map(d=>rowHTML(d,now)).join(''):'<div class="empty">Aucun chauffeur ne correspond à ces filtres.</div>';
+  const next=all.filter(d=>!d.isReb&&d.s.kind==='at'&&d.s.at>now&&d.s.at-now<=24*H).sort((a,b)=>a.s.at-b.s.at);
+  let lastDay='';$('sched').innerHTML=next.length?next.map(d=>{const dl=sameDay(d.s.at,now)?'Aujourd\'hui':fmtD(d.s.at);const hd=dl!==lastDay?`<li class="day" style="display:block;border:0">${esc(dl)}</li>`:'';lastDay=dl;
+    return hd+`<li><span class="t">${fmtT(d.s.at)}<small>dans ${dur(d.s.at-now)}</small></span><span class="n">${esc(d.name)}<span>${esc([d.pos,d.plate,d.s.rest?'fin de repos':''].filter(Boolean).join(' · '))}</span></span></li>`}).join(''):'<li style="display:block;color:var(--mute);font-size:14px">Personne d\'autre ne se libère dans les 24 h.</li>';
+}
+function rowHTML(d,now){
+  const s=d.s,c=CMAP[s.cat];let big=c.l,small='',gauge='';
+  if(s.kind==='drive'){const di=s.di,dr=s.ov.drive,R=RULES[s.rule];
+    if(dr.state==='break'){big='En pause · '+Math.round(di.breakMin)+' min';small='conduite du jour '+hm(di.day)+' / 9 h'+(di.dayMax>540?' (10 h possible)':'')}
+    else{const left=R.pauseAfter-di.cont;big=left>0?'Pause dans '+hm(left):'PAUSE OBLIGATOIRE';small='jour '+hm(di.day)+' / 9 h'+(di.dayMax>540?' (10 h possible)':'')+' · repos avant '+fmtT(di.latestRest)}
+    const p=Math.min(100,di.cont/R.pauseAfter*100);gauge=`<span class="gauge" title="Conduite continue"><i style="width:${p}%;background:${p>=100?'var(--bad)':p>90?'var(--soon)':'var(--drive)'}"></i></span>`;}
+  else if(s.kind==='at'){const diff=s.at-now;big=diff<=0?'Libre':'dans '+dur(diff);small=diff<=0?'depuis '+dur(diff):(sameDay(s.at,now)?'aujourd\'hui ':fmtD(s.at)+' ')+fmtT(s.at);
+    if(s.rest&&diff>0){const tot=s.rest.min*M,p=Math.min(100,Math.max(0,(1-diff/tot)*100));small=(s.rest.label||'repos')+' · '+small;gauge=`<span class="gauge" title="Repos écoulé"><i style="width:${p}%;background:var(--later)"></i></span>`}}
+  else if(s.kind==='now'){big='Libre';small='disponible'}
+  else if(s.kind==='assigned'){big='Affecté';small='chargement assigné'}
+  else if(s.kind==='trip'){big='En voyage';small=/CON /i.test(s.label)?s.label.replace(/^.*?CON /i,'avec '):''}
+  else if(s.kind==='other'){big='Voir note';small=s.label}
+  if(s.ov?.note) small=(small?small+' · ':'')+s.ov.note;
+  const col=d.warns.length?'var(--bad)':(s.kind==='assigned'?'var(--trip)':(CMAP[s.cat0]||c).c);
+  return `<button type="button" class="row${d.warns.length?' alert':''}" data-key="${esc(d.key)}"><span class="bar" style="background:${c.c}"></span><span><span class="name">${esc(d.name)}</span><span class="meta">${d.pos?`<span>${esc(d.pos)}</span>`:''}<span class="tag rule">${esc(RULES[s.rule].name)}</span>${d.plate?`<span class="tag">${esc(d.plate)}</span>`:''}${d.turno?`<span class="tag">Tour ${esc(d.turno)}</span>`:''}${d.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}${d.isReb?`<span class="tag reb">Rebotar${d.reb?.turno?' · '+esc(d.reb.turno):''}${d.reb&&d.grp!=='R'&&d.reb.sal?' · '+esc(d.reb.sal):''}</span>`:''}${d.reb?.ext?'<span class="tag">Sous-traitant</span>':''}${d.added?'<span class="tag ov">ajouté</span>':''}${s.ov&&s.kind!=='drive'?'<span class="tag ov">modifié</span>':''}</span>${d.wk?`<span class="meta"><span class="tag wk${d.wk.must?' must':''}">${esc(d.wk.txt)}</span></span>`:''}${gauge}${d.warns.length?`<span class="warnline" style="display:block">${esc(d.warns[0])}</span>`:''}</span><span class="when"><b style="color:${col}">${esc(big)}</b><span>${esc(small)}</span></span></button>`;
+}
+
+function setBoard(b){board=b?{...b,rows:JSON.parse(b.rowsJson||'[]')}:null;
+  const rb=parseReb(board&&b.rebRowsJson?JSON.parse(b.rebRowsJson):[]);rebCur=rb.cur;rebHist=rb.hist;
+  $('src').textContent=board?`Fichier ${board.fileName||'Disponibilidad'} · « HOY » = ${refDay().toLocaleDateString('fr-FR')} · importé ${new Date(board.importedAt).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}`:'Aucun fichier importé';
+  $('iRef').value=localISO(new Date()).slice(0,10);render()}
+function banner(t){$('banner').innerHTML=t?`<div class="banner">${esc(t)}</div>`:''}
+
+$('kpis').addEventListener('click',e=>{const b=e.target.closest('.kpi');if(!b)return;filter=filter===b.dataset.k?'':b.dataset.k;render()});
+['q','pos','grp','rul'].forEach(id=>$(id).addEventListener('input',render));
+
+/* ---------- Fiche chauffeur ---------- */
+function cur(){return {...(overrides[editing.key]||{})}}
+async function save(o){o.updatedAt=new Date().toISOString();overrides[editing.key]=o;render();if(!$('edit').hidden)fillDialog();await Store.saveOverride(editing.key,o)}
+function fillDialog(){
+  const d=editing,o=overrides[d.key]||{},rule=ruleOf(d),now=new Date();_cur=o;
+  $('eName').textContent=d.name;$('eMeta').textContent=`Fichier : ${d.dispo||'—'}`+(weekly(d)?' · '+weekly(d).txt:'');
+  $('eRule').value=rule;
+  const types=REST_TYPES[rule];const rt=$('eRestType'),prev=rt.value;
+  rt.innerHTML=types.map(t=>`<option value="${t.k}">${esc(t.l)}</option>`).join('');
+  if(types.some(t=>t.k===prev))rt.value=prev;else{const wk=weekly(d);rt.value=types[0].k}
+  if(!$('eRestStart').value)$('eRestStart').value=localISO(now);
+  $('eRed').value=o.reduced||0;$('eTen').value=o.ten||0;
+  updPrev();
+  const dr=o.drive,box=$('eDrive'),btns=$('eDriveBtns');
+  if(!dr){box.innerHTML='Pas de conduite en cours. Démarrez le suivi quand le chauffeur prend son service.';btns.innerHTML='<button class="btn pri" type="button" data-a="start">Prise de service · début de conduite</button>'}
+  else{const di=driveInfo(dr,rule,now),R=RULES[rule];
+    box.innerHTML=`<b>${dr.state==='break'?'En pause depuis '+Math.round(di.breakMin)+' min':'En conduite'}</b><br>Conduite continue : ${hm(di.cont)} / 4 h 30${dr.partial?' (pause de 15 min déjà prise)':''}${(dr.credit||0)>0&&rule==='MA'?' · pauses cumulées '+Math.round(dr.credit)+' min':''}<br>Conduite du jour : ${hm(di.day)} / 9 h${di.dayMax>540?' (10 h possible encore '+(RULES.UE.maxExt-(o.ten||0))+' fois cette semaine)':''}<br>Service depuis ${fmtT(new Date(dr.shiftStart))} · repos journalier à commencer avant <b>${fmtT(di.latestRest)}</b>${di.warns.length?`<div class="warnline">${esc(di.warns.join(' · '))}</div>`:''}`;
+    btns.innerHTML=(dr.state==='drive'?'<button class="btn pri" type="button" data-a="pause">Commencer une pause</button>':'<button class="btn pri" type="button" data-a="resume">Reprendre la conduite</button>')+'<button class="btn" type="button" data-a="end">Fin de journée · lancer le repos</button><button class="btn" type="button" data-a="cancel">Annuler le suivi</button>';}
+}
+function restSel(){const rule=$('eRule').value;return REST_TYPES[rule].find(t=>t.k===$('eRestType').value)||REST_TYPES[rule][0]}
+function updPrev(){const t=restSel(),st=new Date($('eRestStart').value||Date.now()),end=new Date(st.getTime()+t.m*M),rule=$('eRule').value;
+  const red=+$('eRed').value||0,w=weekly(editing);const notes=[];
+  if(t.red&&red>=RULES.UE.maxRed) notes.push('Attention : déjà 3 repos réduits, un repos normal de 11 h est obligatoire.');
+  if(t.wred&&w?.must) notes.push('Attention : le fichier indique que le prochain repos hebdo doit être de 45 h.');
+  if(t.wred) notes.push('Repos réduit : compenser la différence (21 h) en bloc avant la fin de la 3e semaine.');
+  if(t.split) notes.push('Après cette partie, le chauffeur reprend puis prend 9 h de repos.');
+  $('eRestPrev').innerHTML=`Disponible à <b>${fmtD(end)} ${fmtT(end)}</b>`+notes.map(n=>`<div class="${/Attention/.test(n)?'warnline':'meta'}">${esc(n)}</div>`).join('');}
+['eRestType','eRestStart','eRed'].forEach(id=>$(id).addEventListener('input',updPrev));
+$('eRule').addEventListener('change',async()=>{const o=cur();o.rule=$('eRule').value;await save(o)});
+['eRed','eTen'].forEach(id=>$(id).addEventListener('change',async()=>{const o=cur();o.reduced=Math.max(0,+$('eRed').value||0);o.ten=Math.max(0,+$('eTen').value||0);await save(o)}));
+$('eRestApply').onclick=async()=>{const t=restSel(),st=new Date($('eRestStart').value||Date.now()),end=new Date(st.getTime()+t.m*M);const o=cur();
+  o.mode='at';o.at=end.toISOString();o.restEnd=end.toISOString();o.rest={type:t.k,label:t.l.split(' · ')[0],min:t.m,start:st.toISOString()};o.importedAt=board.importedAt;delete o.drive;
+  if(t.red)o.reduced=(o.reduced||0)+1;
+  if(t.week){o.reduced=0;o.ten=0}
+  $('eRed').value=o.reduced||0;$('eTen').value=o.ten||0;await save(o)};
+$('eDriveBtns').addEventListener('click',async e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;const o=cur(),t=Date.now(),rule=$('eRule').value;
+  if(a==='start'){o.drive={state:'drive',shiftStart:t,blockStart:t,accum:0,contBefore:0,partial:false,credit:0};o.rule=rule}
+  else if(a==='pause'){const dr={...o.drive},bl=(t-dr.blockStart)/M;dr.accum+=bl;dr.contBefore+=bl;dr.state='break';dr.breakStart=t;o.drive=dr}
+  else if(a==='resume'){const dr={...o.drive},b=(t-dr.breakStart)/M;
+    if(rule==='UE'){if(b>=45){dr.contBefore=0;dr.partial=false}else if(dr.partial&&b>=30){dr.contBefore=0;dr.partial=false}else if(b>=15)dr.partial=true}
+    else{if(b>=15)dr.credit=(dr.credit||0)+b;if(b>=45||(dr.credit||0)>=45){dr.contBefore=0;dr.credit=0}}
+    dr.state='drive';dr.blockStart=t;o.drive=dr}
+  else if(a==='end'){const dr=o.drive;if(dr){const day=dr.accum+(dr.state==='drive'?(t-dr.blockStart)/M:0);if(rule==='UE'&&day>540)o.ten=(o.ten||0)+1}
+    delete o.drive;$('eRestStart').value=localISO(new Date());await save(o);$('eRestType').focus();return}
+  else if(a==='cancel'){delete o.drive}
+  await save(o)});
+$('list').addEventListener('click',e=>{const r=e.target.closest('.row');if(!r)return;
+  if(readOnly){banner('Vous pouvez consulter la liste mais pas la modifier.');return}
+  const d=allDrivers().find(x=>x.key===r.dataset.key);if(!d)return;editing=d;$('eEditAdd').hidden=!d.added;const s=status(d,new Date());
+  $('eRestStart').value='';
+  const m=s.ov&&s.kind!=='drive'?s.ov.mode:'reset';document.querySelectorAll('[name=st]').forEach(i=>i.checked=i.value===m);
+  $('eAt').value=localISO(s.at||new Date());$('eNote').value=overrides[d.key]?.note||'';fillDialog();$('edit').hidden=false});
+$('eCancel').onclick=()=>{$('edit').hidden=true};
+$('editForm').addEventListener('submit',async e=>{e.preventDefault();const mode=document.querySelector('[name=st]:checked')?.value||'reset';
+  const o=cur();o.mode=mode;o.at=mode==='at'&&$('eAt').value?new Date($('eAt').value).toISOString():null;o.note=$('eNote').value.trim().slice(0,200);o.importedAt=board.importedAt;
+  if(mode!=='at'){delete o.rest;delete o.restEnd}
+  if(mode!=='reset')delete o.drive;
+  $('edit').hidden=true;await save(o)});
+setInterval(()=>{if(!$('edit').hidden&&editing&&overrides[editing.key]?.drive)fillDialog()},30000);
+
+/* ---------- Import ---------- */
+$('impBtn').onclick=()=>{$('iMsg').textContent='';$('imp').hidden=false};
+$('iCancel').onclick=()=>{$('imp').hidden=true};
+$('impForm').addEventListener('submit',async e=>{e.preventDefault();const f=$('iFile').files[0];
+  if(!f){$('iMsg').textContent='Choisissez un fichier.';return}
+  if(!window.XLSX){$('iMsg').textContent='Le lecteur Excel n\'a pas pu se charger (connexion internet nécessaire).';return}
+  try{const wb=XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:true});
+    const sn=wb.SheetNames.find(n=>/DISPON/i.test(n));if(!sn){$('iMsg').textContent='Onglet DISPONIBLIDAD introuvable.';return}
+    let rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:false,defval:''}).map(r=>r.slice(0,9).map(v=>String(v).replace(/ /g,' ').trim()));
+    const stop=rows.findIndex(r=>r.some(v=>/CADUCIDAD/i.test(v)));if(stop>0)rows=rows.slice(0,stop);
+    while(rows.length&&!rows[rows.length-1].some(Boolean))rows.pop();
+    if(!parseRows(rows).length){$('iMsg').textContent='Aucun chauffeur trouvé dans cet onglet.';return}
+    const rsn=wb.SheetNames.find(n=>/REBOTAR/i.test(n));let rrows=[];
+    if(rsn){const p2=d=>String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear()+((d.getHours()||d.getMinutes())?' '+fmtT(d):'');
+      rrows=XLSX.utils.sheet_to_json(wb.Sheets[rsn],{header:1,raw:true,defval:''}).map(r=>r.slice(0,9).map(v=>v instanceof Date?p2(v):String(v).replace(/\u00a0/g,' ').trim())).filter(r=>r.some(Boolean));}
+    const doc={rowsJson:JSON.stringify(rows),rebRowsJson:JSON.stringify(rrows),refDate:$('iRef').value||localISO(new Date()).slice(0,10),importedAt:new Date().toISOString(),fileName:f.name.slice(0,120)};
+    setBoard(doc);$('imp').hidden=true;banner('');await Store.saveBoard(doc);
+  }catch(err){$('iMsg').textContent='Lecture impossible : '+(err?.message||err)}});
+
+
+/* ================= REBOTAR ================= */
+let waits={},rebCur=[],rebHist=[];
+const cleanName=n=>String(n||'').replace(/\s+/g,' ').trim();
+const numOf=v=>{const m=String(v||'').match(/(\d+(?:[.,]\d+)?)/);return m?parseFloat(m[1].replace(',','.')):null};
+function dateOf(v){const m=String(v||'').match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);if(!m)return null;let y=+m[3];if(y<100)y+=2000;return new Date(y,+m[2]-1,+m[1])}
+function parseReb(rows){
+  const cur=[],hist=[];let mode=null;
+  (rows||[]).forEach(r=>{
+    const c=r.map(v=>String(v??'').replace(/ /g,' ').trim()),up=c.map(v=>v.toUpperCase());
+    if(/^CH[OÓ]FER$/.test(up[1])){mode=up.some(v=>v.includes('HORA DE SALIDA'))?'cur':'hist';return}
+    const name=cleanName(c[1]);if(!mode||!name)return;
+    const ext=/\(.+\)/.test(name);
+    if(mode==='hist'){
+      const tot=/D[IÍ]A/.test(up[5])?numOf(c[5])*24:numOf(c[5]);
+      const pause=/45/.test(c[6])?45:/24/.test(c[6])?24:null;
+      let extra=numOf(c[7]);if(extra==null&&tot!=null&&pause!=null)extra=Math.max(0,tot-pause);
+      const motif=(c[8]&&c[8]!=='**')?c[8].replace(/\s+/g,' ').trim():'';
+      hist.push({name,plate:c[2],dest:c[3].trim(),date:dateOf(c[4]),total:tot,pause,extra,motif,ext,src:'file'});
+    }else{
+      const sal=c[4];const u=sal.toUpperCase();let st;
+      if(/ASIGNADO/.test(u))st={kind:'assigned'};
+      else if(!sal)st={kind:'none'};
+      else{const pd=parseDispo(sal);st=pd.kind==='other'?{kind:'note',label:sal}:pd}
+      cur.push({turno:c[0],name,plate:c[2],pos:/NO QUIERE/i.test(c[3])?'':c[3],note:/NO QUIERE/i.test(c[3])?c[3]:'',sal,st,ext});
+    }
+  });
+  return {cur,hist};
+}
+const RCATS=[{k:'now',l:'Disponibles',c:'var(--ok)'},{k:'soon',l:'Départ prévu',c:'var(--soon)'},{k:'confirm',l:'À confirmer',c:'var(--conf)'},{k:'none',l:'Non renseigné',c:'var(--later)'},{k:'assigned',l:'Affectés',c:'var(--trip)'}];
+function rcat(st,now){if(st.kind==='at')return st.at<=now?'now':'soon';if(st.kind==='note')return 'none';return st.kind}
+function waitInfo(w,now){const el=(now-w.start)/H,end=w.end?(w.end-w.start)/H:null,t=end??el,pause=+w.pause||0;return {el:t,pause,extra:Math.max(0,t-pause),left:Math.max(0,pause-t),over:t>pause}}
+function allHist(){
+  const done=Object.values(waits).filter(w=>w.end).map(w=>{const i=waitInfo(w,new Date());return {name:w.name,plate:w.plate,dest:w.dest,date:new Date(w.start),total:Math.round(i.el*10)/10,pause:+w.pause||null,extra:Math.round(i.extra*10)/10,motif:i.extra>0?(w.motif||''):'',src:'app'}});
+  return rebHist.concat(done).sort((a,b)=>(b.date?.getTime()||0)-(a.date?.getTime()||0));
+}
+const fh=h=>h==null?'—':(h>=72&&h%24===0?h/24+' j':(Math.round(h*10)/10).toString().replace('.',',')+' h');
+function barList(title,map,unit){const arr=[...map.entries()].sort((a,b)=>b[1]-a[1]).slice(0,8);const mx=arr[0]?.[1]||1;
+  return `<div><h3>${esc(title)}</h3>${arr.length?arr.map(([k,v])=>`<div class="brow"><span title="${esc(k)}">${esc(k)}</span><span class="tr"><i style="width:${v/mx*100}%"></i></span><b>${esc(unit(v))}</b></div>`).join(''):'<p class="note">Aucune donnée.</p>'}</div>`}
+
+function renderReb(){
+  const now=new Date();
+  const act=Object.values(waits).filter(w=>!w.end).sort((a,b)=>a.start-b.start);
+  /* Attentes en cours */
+  $('waits').innerHTML=act.length?act.map(w=>{const i=waitInfo(w,now);const d=findDriver(w.name);const wk=d?weekly(d):null;
+    const warn=[];if(w.pause==24&&wk?.must)warn.push('Le fichier indique un repos hebdo de 45 h obligatoire');
+    if(w.pause==24)warn.push('Repos réduit : à compenser avant la fin de la 3e semaine');
+    if(w.pause==45)warn.push('Repos de 45 h : pas en cabine');
+    return `<div class="wcard${i.over?' over':''}"><div class="name">${esc(w.name)}</div><div class="meta">${w.dest?`<span>${esc(w.dest)}</span>`:''}${w.plate?`<span class="tag">${esc(w.plate)}</span>`:''}<span>depuis ${fmtD(new Date(w.start))} ${fmtT(new Date(w.start))}</span></div>
+    <div class="big" style="color:${i.over?'var(--bad)':'var(--later)'}">${i.over?'+ '+hm(i.extra*60)+' d\'attente en plus':(i.pause?'Pause '+i.pause+' h · reste '+hm(i.left*60):'Attente '+hm(i.el*60))}</div>
+    <div class="meta">Attente totale ${hm(i.el*60)}${i.pause?' · fin de pause '+fmtT(new Date(w.start+i.pause*H)):''}${w.motif&&i.over?' · '+esc(w.motif):''}</div>
+    <span class="gauge"><i style="width:${Math.min(100,i.pause?i.el/i.pause*100:100)}%;background:${i.over?'var(--bad)':'var(--later)'}"></i></span>
+    ${warn.map(t=>`<div class="meta" style="margin-top:4px">${esc(t)}</div>`).join('')}
+    <div class="acts l">${i.over?`<input aria-label="Motif" data-motif="${esc(w.id)}" list="wMotifs" value="${esc(w.motif||'')}" placeholder="Motif de l'attente" style="flex:1 1 160px;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px">`:''}<button class="btn pri" type="button" data-wend="${esc(w.id)}">Départ · terminer</button><button class="btn" type="button" data-wdel="${esc(w.id)}">Supprimer</button></div></div>`}).join(''):'<div class="empty">Aucune attente suivie. « Nouvelle attente » démarre un chrono quand un chauffeur arrive et attend un chargement.</div>';
+  /* Historique */
+  const H0=allHist();
+  const months=[...new Set(H0.filter(h=>h.date).map(h=>h.date.getFullYear()+'-'+String(h.date.getMonth()+1).padStart(2,'0')))].sort().reverse();
+  const ms=$('hm'),mv=ms.value;ms.innerHTML='<option value="">Tous les mois</option>'+months.map(m=>{const [y,mo]=m.split('-');return `<option value="${m}"${m===mv?' selected':''}>${new Date(+y,+mo-1,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'})}</option>`}).join('');
+  const hq=$('hq').value.trim().toUpperCase();
+  const hs=H0.filter(h=>(!mv||(h.date&&h.date.getFullYear()+'-'+String(h.date.getMonth()+1).padStart(2,'0')===mv))&&(!hq||[h.name,h.dest,h.motif,h.plate].join(' ').toUpperCase().includes(hq)));
+  const known=hs.filter(h=>h.extra!=null);const tot=known.reduce((a,h)=>a+h.extra,0);const zero=known.filter(h=>h.extra===0).length;
+  $('hstats').innerHTML=[[hs.length,'rebotes enregistrés'],[fh(tot),'d\'attente en plus de la pause'],[known.length?fh(Math.round(tot/known.length*10)/10):'—','en plus par rebote, en moyenne'],[known.length?Math.round(zero/known.length*100)+' %':'—','repartis sans attente en plus']].map(([n,l])=>`<div class="stat"><span class="num">${esc(n)}</span><span>${esc(l)}</span></div>`).join('');
+  const byM=new Map(),byD=new Map(),byN=new Map();
+  known.filter(h=>h.extra>0).forEach(h=>{const m=h.motif||'Non précisé';byM.set(m,(byM.get(m)||0)+h.extra);const dd=(h.dest||'—').toUpperCase();byD.set(dd,(byD.get(dd)||0)+h.extra);byN.set(h.name,(byN.get(h.name)||0)+h.extra)});
+  $('hbars').innerHTML=barList('Attente en plus par motif',byM,fh)+barList('Par destination',byD,fh)+barList('Chauffeurs les plus touchés',byN,fh);
+  $('htb').innerHTML=hs.length?hs.map(h=>`<tr${h.src==='app'?' class="live"':''}><td>${h.date?esc(h.date.toLocaleDateString('fr-FR')):'—'}</td><td>${esc(h.name)}${h.ext?' <span class="tag">Sous-traitant</span>':''}</td><td>${esc(h.plate)}</td><td>${esc(h.dest)}</td><td class="n">${fh(h.total)}</td><td class="n">${h.pause?h.pause+' h':'—'}</td><td class="n" style="${h.extra>12?'color:var(--bad);font-weight:600':''}">${fh(h.extra)}</td><td>${esc(h.motif||'')}</td></tr>`).join(''):'<tr><td colspan="8" class="note">Aucun rebote pour ce filtre.</td></tr>';
+}
+function findDriver(name){const k=tokKey(name);return allDrivers().find(d=>tokKey(d.name)===k)||null}
+$('hq').addEventListener('input',renderReb);$('hm').addEventListener('input',renderReb);
+function openWait(pre){if(readOnly){banner('Vous pouvez consulter mais pas modifier.');return}
+  const names=new Set(allDrivers().map(d=>d.name));
+  $('wNames').innerHTML=[...names].sort().map(n=>`<option value="${esc(n)}">`).join('');
+  const dests=new Set(rebHist.map(h=>h.dest.toUpperCase()).filter(Boolean));$('wDests').innerHTML=[...dests].sort().map(n=>`<option value="${esc(n)}">`).join('');
+  $('wForm').reset();$('wStart').value=localISO(new Date());if(pre){$('wName').value=pre.name;$('wPlate').value=pre.plate||'';$('wDest').value=pre.pos||''}wPrev();$('wdlg').hidden=false;$('wName').focus()}
+$('wNew').onclick=()=>openWait();
+$('eWait').onclick=()=>{$('edit').hidden=true;openWait(editing)};
+$('wName').addEventListener('change',()=>{const n=$('wName').value,r=findDriver(n);if(r){if(!$('wPlate').value)$('wPlate').value=r.plate||'';if(!$('wDest').value)$('wDest').value=r.pos||''}wPrev()});
+function wPrev(){const st=new Date($('wStart').value||Date.now()),p=+$('wPause').value;const d=findDriver($('wName').value),wk=d?weekly(d):null;
+  $('wPrev').innerHTML=(p?`Fin de pause <b>${fmtD(new Date(st.getTime()+p*H))} ${fmtT(new Date(st.getTime()+p*H))}</b>. Au-delà, le temps compte comme attente en plus.`:'Le chrono compte toute l\'attente comme attente en plus.')+(p===24&&wk?.must?'<div class="warnline">Attention : le fichier indique que ce chauffeur doit prendre 45 h.</div>':'')}
+['wStart','wPause'].forEach(id=>$(id).addEventListener('input',wPrev));
+$('wCancel').onclick=()=>{$('wdlg').hidden=true};
+$('wForm').addEventListener('submit',async e=>{e.preventDefault();const id='w'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  const w={id,name:cleanName($('wName').value).slice(0,80),plate:$('wPlate').value.trim().slice(0,20),dest:$('wDest').value.trim().slice(0,40),start:new Date($('wStart').value||Date.now()).getTime(),pause:+$('wPause').value,motif:$('wMotif').value.trim().slice(0,60),createdAt:Date.now()};
+  waits[id]=w;$('wdlg').hidden=true;render();await Store.saveWait(w)});
+$('waits').addEventListener('click',async e=>{const b=e.target.closest('[data-wend],[data-wdel]');if(!b||readOnly)return;
+  if(b.dataset.wend){const w={...waits[b.dataset.wend],end:Date.now()};waits[w.id]=w;render();await Store.saveWait(w)}
+  else{const id=b.dataset.wdel;delete waits[id];render();await Store.deleteWait(id)}});
+$('waits').addEventListener('change',async e=>{const id=e.target.dataset?.motif;if(!id||!waits[id])return;const w={...waits[id],motif:e.target.value.trim().slice(0,60)};waits[id]=w;await Store.saveWait(w)});
+
+
+
+/* ================= CHAUFFEURS AJOUTÉS ================= */
+let editingAdd=null;
+const p2=n=>String(n).padStart(2,'0');
+function openAdd(a){if(readOnly){banner('Vous pouvez consulter mais pas modifier.');return}
+  editingAdd=a||null;$('aForm').reset();$('aTitle').textContent=a?'Modifier le chauffeur':'Ajouter un chauffeur';$('aDel').hidden=!a;
+  const pos=new Set(allDrivers().map(d=>d.pos.toUpperCase()).filter(Boolean));$('aPosList').innerHTML=[...pos].sort().map(v=>`<option value="${esc(v)}">`).join('');
+  $('aAt').value=localISO(new Date(Date.now()+H));
+  if(a){$('aName').value=a.name;$('aPos').value=a.pos||'';$('aPlate').value=a.plate||'';$('aTurno').value=a.turno||'';$('aRule').value=a.rule||'UE';$('aSt').value=a.st||'now';if(a.at)$('aAt').value=localISO(new Date(a.at));$('aWk').value=a.wk||'';$('aSit').value=a.sit||'';$('aReb').checked=!!a.rebotar;$('aNote').value=a.note||''}
+  $('adlg').hidden=false;$('aName').focus()}
+$('addBtn').onclick=()=>openAdd();
+$('eEditAdd').onclick=()=>{if(!editing?.added)return;$('edit').hidden=true;openAdd(added[editing.id])};
+$('aCancel').onclick=()=>{$('adlg').hidden=true};
+$('aForm').addEventListener('submit',async e=>{e.preventDefault();
+  const id=editingAdd?.id||('a'+Date.now().toString(36)+Math.random().toString(36).slice(2,5));
+  const st=$('aSt').value,at=new Date($('aAt').value||Date.now());
+  const dispo=st==='now'?'DISPONIBLE':st==='confirm'?'A CONFIRMAR':st==='trip'?'DE VIAJE':`${p2(at.getDate())}/${p2(at.getMonth()+1)}/${at.getFullYear()} A LAS ${p2(at.getHours())}:${p2(at.getMinutes())} HRS`;
+  const a={id,name:cleanName($('aName').value).toUpperCase().slice(0,80),pos:$('aPos').value.trim().toUpperCase().slice(0,40),plate:$('aPlate').value.trim().toUpperCase().slice(0,20),turno:$('aTurno').value.trim().toUpperCase().slice(0,30),rule:$('aRule').value,st,at:st==='at'?at.toISOString():null,dispo,wk:$('aWk').value,sit:$('aSit').value.trim().toUpperCase().slice(0,40),rebotar:$('aReb').checked,note:$('aNote').value.trim().slice(0,120),createdAt:editingAdd?.createdAt||Date.now(),updatedAt:Date.now()};
+  if(!a.name)return;
+  if(editingAdd){const k='A-'+id;if(overrides[k]&&overrides[k].mode&&overrides[k].mode!=='reset'){const o={...overrides[k],mode:'reset'};delete o.rest;delete o.restEnd;overrides[k]=o;Store.saveOverride(k,o)}}
+  added[id]=a;$('adlg').hidden=true;render();await Store.saveAdded(a)});
+$('aDel').onclick=async()=>{if(!editingAdd)return;const id=editingAdd.id;delete added[id];$('adlg').hidden=true;render();await Store.deleteAdded(id)};
+
+/* ================= EXPORT EXCEL ================= */
+const fdt=d=>d?`${p2(d.getDate())}/${p2(d.getMonth()+1)}/${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}`:'';
+function sheet(aoa,widths){const ws=XLSX.utils.aoa_to_sheet(aoa);ws['!cols']=widths.map(w=>({wch:w}));ws['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:Math.max(0,aoa.length-1),c:aoa[0].length-1}})};return ws}
+$('expBtn').onclick=async()=>{
+  if(!window.XLSX){banner('Le module Excel n\'a pas pu se charger (connexion internet nécessaire).');return}
+  if(!board){banner('Aucune donnée à exporter.');return}
+  const now=new Date();const all=allDrivers().map(d=>{const s=status(d,now);const w=d.s?d.warns:(s.kind==='drive'?s.di.warns:s.warns);return {...d,s,wk:weekly(d),warns:w||[]}});
+  const lab0=s=>s.kind==='assigned'?'Affecté':s.kind==='drive'?(s.ov.drive.state==='break'?'En service · pause':'En service · conduite'):(CMAP[s.cat]?.l||'Autre');
+  const lab=(s,d)=>(d&&d.isReb?'Rebotar · ':'')+lab0(s);
+  const origin=d=>d.added?'Ajouté dans l\'appli':d.grp==='R'?'Liste rebotar':'Fichier · tableau '+d.grp;
+  const order={now:0,soon:1,drive:2,rest:3,confirm:4,other:5,trip:6};
+  all.sort((a,b)=>(a.isReb?1:0)-(b.isReb?1:0)||order[a.s.cat]-order[b.s.cat]||((a.s.at?.getTime()??0)-(b.s.at?.getTime()??0))||a.name.localeCompare(b.name));
+  const A=[['Chauffeur','Statut','Disponible à','Position','Tractora','Tour','Origine','Règle','Repos hebdomadaire','Rebotar','Informations','Disponibilité (texte du fichier)','Note','Alertes']];
+  all.forEach(d=>A.push([d.name,lab(d.s,d),d.s.kind==='at'?fdt(d.s.at):d.s.kind==='now'?'Maintenant':'',d.pos,d.plate,d.turno,origin(d),RULES[d.s.rule].name,d.wk?d.wk.txt:'',d.isReb?'Oui'+(d.reb?.turno?' · '+d.reb.turno:''):'',d.tags.join(' · '),d.dispo||'',(overrides[d.key]?.note)||'',d.warns.join(' · ')]));
+  const R=[['Chauffeur','Statut','Départ / disponibilité','Position','Tractora','Turno','Sous-traitant']];
+  all.filter(d=>d.isReb).forEach(d=>R.push([d.name,lab0(d.s),d.s.kind==='at'?fdt(d.s.at):(d.reb?.sal||''),d.pos,d.plate,d.reb?.turno||'',d.reb?.ext?'Oui':'']));
+  const W=[['Date','Chauffeur','Tractora','Destination','Attente totale (h)','Pause (h)','Attente en plus (h)','Motif','Source']];
+  Object.values(waits).filter(w=>!w.end).forEach(w=>{const i=waitInfo(w,now);W.push([fdt(new Date(w.start)),w.name,w.plate,w.dest,Math.round(i.el*10)/10,+w.pause||'',Math.round(i.extra*10)/10,w.motif||'','En cours'])});
+  allHist().forEach(h=>W.push([h.date?h.date.toLocaleDateString('fr-FR'):'',h.name,h.plate,h.dest,h.total??'',h.pause??'',h.extra??'',h.motif||'',h.src==='app'?'Appli':'Fichier']));
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,sheet(A,[26,22,17,14,13,10,20,10,40,16,40,30,24,40]),'Disponibilidad');
+  XLSX.utils.book_append_sheet(wb,sheet(R,[30,22,22,14,13,12,12]),'Rebotar');
+  XLSX.utils.book_append_sheet(wb,sheet(W,[17,30,13,14,16,10,18,22,10]),'Attentes');
+  const AD=[['Chauffeur','Position','Tractora','Tour','Règle','Disponibilité','Repos hebdomadaire','Situation tractora','Rebotar','Note','Ajouté le']];
+  Object.values(added).sort((a,b)=>a.name.localeCompare(b.name)).forEach(a=>AD.push([a.name,a.pos,a.plate,a.turno,RULES[a.rule||'UE'].name,a.dispo,a.wk,a.sit,a.rebotar?'Oui':'',a.note,fdt(new Date(a.createdAt))]));
+  XLSX.utils.book_append_sheet(wb,sheet(AD,[30,14,13,10,10,30,18,18,9,30,17]),'Ajoutés');
+  const buf=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+  const name=`Disponibilidad_${now.getFullYear()}-${p2(now.getMonth()+1)}-${p2(now.getDate())}_${p2(now.getHours())}h${p2(now.getMinutes())}.xlsx`;
+  try{await Store.download(name,new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}))}catch(err){if(err?.code!=='declined')banner('Export impossible ici ('+(err?.code||err?.message||'erreur')+').')}
+};
+
+const LS={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+const Store={saveOverride(){LS.set('dispo_overrides',overrides)},saveBoard(d){LS.set('dispo_board',d)},saveWait(){LS.set('dispo_waits',waits)},deleteWait(){LS.set('dispo_waits',waits)},saveAdded(){LS.set('dispo_added',added)},deleteAdded(){LS.set('dispo_added',added)},
+  async download(name,blob){const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}};
+overrides=LS.get('dispo_overrides')||{};waits=LS.get('dispo_waits')||{};added=LS.get('dispo_added')||{};
+setBoard(LS.get('dispo_board')||INITIAL);
+setInterval(render,15000);
+}
+</script>
+</body>
+</html>
